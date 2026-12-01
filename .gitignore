@@ -1,0 +1,6 @@
+node_modules/
+jobs/
+samples/
+web/dist/
+.env
+*.log

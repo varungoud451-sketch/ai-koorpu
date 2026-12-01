@@ -1,0 +1,21 @@
+{
+  "name": "ai-koorpu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Upload a reference video and raw footage; AI edits the footage in the reference's style.",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node scripts/e2e-test.js",
+    "samples": "node scripts/make-samples.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "busboy": "^1.6.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}
