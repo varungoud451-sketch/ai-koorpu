@@ -5,7 +5,7 @@ import express from 'express';
 import { config, WEB_DIST } from './config.js';
 import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
-import { startEdit } from './worker.js';
+import { startEdit, startRevision } from './worker.js';
 import { startCleanup } from './cleanup.js';
 
 const app = express();
@@ -116,6 +116,25 @@ app.get('/api/jobs/:id/events', withJob, (req, res) => {
     bus.off(`log:${id}`, onLog);
     bus.off(`status:${id}`, onStatus);
   });
+});
+
+// Chat revision: Claude adjusts plan.json and re-renders. Waits until the new version is ready.
+app.post('/api/jobs/:id/chat', withJob, async (req, res) => {
+  const { job } = req;
+  const message = String(req.body?.message || '').trim();
+  if (!message) return res.status(400).json({ error: 'Please type what you would like to change.' });
+  if (message.length > 500) return res.status(400).json({ error: 'Please keep your request under 500 characters.' });
+  if (job.version < 1) return res.status(409).json({ error: 'Wait for the first edit to finish, then ask for changes.' });
+  if (job.status === 'running' || job.status === 'queued') return res.status(409).json({ error: 'I’m still working on the last change.' });
+  if (job.revisions >= config.maxRevisions) {
+    return res.status(429).json({ error: `You’ve used all ${config.maxRevisions} revisions for this edit. Start a new edit to keep going.` });
+  }
+  req.setTimeout(0);
+  try {
+    res.json(await startRevision(job.id, message));
+  } catch (err) {
+    res.status(500).json({ error: `Sorry, that change didn’t work: ${err.message}` });
+  }
 });
 
 // The finished edit. ?inline=1 streams it for a <video> tag; otherwise it downloads.

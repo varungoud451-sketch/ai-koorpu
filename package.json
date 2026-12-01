@@ -5,8 +5,11 @@
   "type": "module",
   "description": "Upload a reference video and raw footage; AI edits the footage in the reference's style.",
   "scripts": {
+    "prestart": "vite build --logLevel warn",
     "start": "node server/index.js",
+    "build": "vite build",
     "dev": "node --watch server/index.js",
+    "dev:web": "vite",
     "test": "node scripts/e2e-test.js",
     "samples": "node scripts/make-samples.js"
   },

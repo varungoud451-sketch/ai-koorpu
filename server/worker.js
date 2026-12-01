@@ -227,4 +227,76 @@ export function startEdit(jobId) {
   });
 }
 
+// ---------- chat revisions ----------
+
+function readHistory(dir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, 'chat.json'), 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
+// Pull the short user-facing reply out of the agent's final message.
+function extractReply(text = '') {
+  const m = /REPLY:\s*([\s\S]+)$/i.exec(text);
+  const reply = (m ? m[1] : text.split(/\n\s*\n/).filter(Boolean).pop() || '').replace(/[*`]/g, '').trim();
+  return reply.length > 400 ? `${reply.slice(0, 397)}…` : reply || 'Done. Here is the new version.';
+}
+
+/**
+ * Adjusts plan.json and re-renders in the same job folder. Resolves { reply, version }.
+ * On failure the previous version is restored and the promise rejects.
+ */
+export function startRevision(jobId, message) {
+  // Mark it busy right away so a second message can't sneak in while this one waits in the queue.
+  updateJob(jobId, { status: 'queued', stage: 'queued', progress: 2, error: null });
+
+  return enqueue(async () => {
+    const job = getJob(jobId);
+    const dir = jobDir(jobId);
+    const v = job.version;
+    const out = path.join(dir, 'output.mp4');
+    const plan = path.join(dir, 'plan.json');
+    const history = readHistory(dir);
+
+    // Snapshot so a failed revision leaves the current version untouched.
+    if (fs.existsSync(plan)) fs.copyFileSync(plan, path.join(dir, `plan_v${v}.json`));
+    fs.copyFileSync(path.join(dir, `output_v${v}.mp4`), out);
+    const before = fs.statSync(out).mtimeMs;
+
+    updateJob(jobId, { status: 'running' });
+    advanceStage(jobId, 'planning');
+    addLog(jobId, `— Revision for v${v + 1}: "${message}"`);
+
+    try {
+      const prompt = buildPrompt('revise.md', job, {
+        VERSION: String(v),
+        MESSAGE: message.replace(/\n+/g, ' '),
+        HISTORY: history.length ? history.map((h) => `- v${h.version}: "${h.message}"`).join('\n') : '- (none)',
+      });
+      const res = await runClaude(jobId, prompt);
+      const changed = fs.existsSync(out) && fs.statSync(out).mtimeMs > before;
+      const duration = changed ? await probeDuration(out) : 0;
+      if (!(duration > 0)) throw new Error(res.error || 'The AI did not produce a new version. Try rephrasing your request.');
+
+      const version = v + 1;
+      fs.copyFileSync(out, path.join(dir, `output_v${version}.mp4`));
+      const reply = extractReply(res.result);
+      fs.writeFileSync(path.join(dir, 'chat.json'), JSON.stringify([...history, { version, message, reply }], null, 2));
+      addLog(jobId, `✓ Rendered v${version} (${duration.toFixed(1)}s)`);
+      advanceStage(jobId, 'done');
+      updateJob(jobId, { status: 'done', progress: 100, version, revisions: job.revisions + 1 });
+      return { reply, version };
+    } catch (err) {
+      // Roll back to the last good version.
+      if (fs.existsSync(path.join(dir, `plan_v${v}.json`))) fs.copyFileSync(path.join(dir, `plan_v${v}.json`), plan);
+      fs.copyFileSync(path.join(dir, `output_v${v}.mp4`), out);
+      addLog(jobId, `✕ Revision failed: ${err.message}`);
+      updateJob(jobId, { status: 'done', stage: 'done', progress: 100 });
+      throw err;
+    }
+  });
+}
+
 export { buildPrompt };

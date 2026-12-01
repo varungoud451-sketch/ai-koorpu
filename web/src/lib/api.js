@@ -1,0 +1,43 @@
+// Small client for the AI Koorpu API.
+
+async function request(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
+  return data;
+}
+
+export const createDraft = () => request('POST', '/api/drafts');
+export const startJob = (id) => request('POST', `/api/drafts/${id}/start`);
+export const getJob = (id) => request('GET', `/api/jobs/${id}`);
+export const removeFile = (id, field, index) =>
+  request('DELETE', `/api/drafts/${id}/files/${field}${field === 'footage' ? `/${index}` : ''}`);
+export const sendChat = (id, message) => request('POST', `/api/jobs/${id}/chat`, { message });
+
+export const referenceUrl = (id) => `/api/jobs/${id}/reference`;
+export const resultUrl = (id, v) => `/api/jobs/${id}/result?inline=1&v=${v}`;
+export const downloadUrl = (id, v) => `/api/jobs/${id}/result?v=${v}`;
+
+/** Uploads one file with real progress. Returns { promise, abort }. */
+export function uploadFile(draftId, field, file, onProgress) {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append(field, file, file.name);
+    xhr.open('POST', `/api/drafts/${draftId}/files`);
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
+      else reject(new Error(xhr.response?.error || `Upload failed (${xhr.status}).`));
+    };
+    xhr.onerror = () => reject(new Error('Network error. Check your connection and try again.'));
+    xhr.onabort = () => reject(Object.assign(new Error('Upload cancelled.'), { cancelled: true }));
+    xhr.send(form);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
