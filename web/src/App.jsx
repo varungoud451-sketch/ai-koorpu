@@ -8,7 +8,7 @@ import ChatDock from './components/ChatDock.jsx';
 import { HowItWorks, Footer } from './components/Sections.jsx';
 import { useUploads } from './lib/useUploads.js';
 import { useJob } from './lib/useJob.js';
-import { sendChat, startJob } from './lib/api.js';
+import { getConfig, sendChat, startJob } from './lib/api.js';
 
 const JOB_KEY = 'koorpu:job';
 const chatKey = (id) => `koorpu:chat:${id}`;
@@ -24,6 +24,12 @@ export default function App() {
   const [chatBusy, setChatBusy] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(false);
+  const [options, setOptions] = useState({ outputLength: 'footage', allowInternet: false });
+  const [sources, setSources] = useState(null);
+
+  useEffect(() => {
+    getConfig().then((c) => setSources(c.assetSources || [])).catch(() => setSources(null));
+  }, []);
 
   // Remember the job (and its chat) so a page refresh doesn't lose it.
   useEffect(() => {
@@ -51,7 +57,7 @@ export default function App() {
     setStartError(null);
     try {
       const draftId = await uploads.getDraftId();
-      const { jobId: id } = await startJob(draftId);
+      const { jobId: id } = await startJob(draftId, options);
       setJobId(id);
       requestAnimationFrame(scrollToStart);
     } catch (err) {
@@ -84,7 +90,7 @@ export default function App() {
   };
 
   const hasResult = job?.version >= 1;
-  const working = job && (job.status === 'running' || job.status === 'queued');
+  const working = job && ['running', 'queued', 'awaiting_approval'].includes(job.status);
   const revising = hasResult && (working || chatBusy);
   const revisionsLeft = hasResult ? Math.max(0, 5 - (job.revisions || 0)) : null;
 
@@ -114,7 +120,17 @@ export default function App() {
               </h2>
             </div>
 
-            {!jobId && <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} />}
+            {!jobId && (
+              <UploadArea
+                uploads={uploads}
+                onStart={start}
+                starting={starting}
+                startError={startError}
+                options={options}
+                onOptionsChange={setOptions}
+                sources={sources}
+              />
+            )}
             {jobId && !job && <div className="rounded-[20px] border border-line bg-white p-10 text-[14px] text-muted" aria-live="polite">Connecting…</div>}
             {jobId && job && !hasResult && <Progress job={job} logs={logs} onRestart={restart} connectionError={connectionError} />}
             {hasResult && <Result job={job} revising={revising} onRestart={restart} onOpenChat={() => openChat(true)} />}

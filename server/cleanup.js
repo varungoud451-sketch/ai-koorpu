@@ -12,7 +12,7 @@ export function cleanupOldJobs() {
       const stat = fs.statSync(dir);
       if (!stat.isDirectory()) continue;
       const job = getJob(name);
-      if (job && (job.status === 'running' || job.status === 'queued')) continue;
+      if (job && ['running', 'queued', 'awaiting_approval'].includes(job.status)) continue;
       const age = now - (job?.updatedAt || stat.mtimeMs);
       if (age > config.jobTtlMs) {
         fs.rmSync(dir, { recursive: true, force: true });

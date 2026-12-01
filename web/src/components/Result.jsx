@@ -103,6 +103,26 @@ export default function Result({ job, revising, onRestart, onOpenChat }) {
           <Plus size={17} strokeWidth={1.75} aria-hidden="true" /> Start a new edit
         </button>
       </div>
+
+      {job.assets?.length > 0 && (
+        <div className="mt-8 rounded-[14px] bg-canvas px-5 py-4">
+          <h3 className="text-[13px] font-semibold text-ink">Assets used</h3>
+          <ul className="mt-2 space-y-1.5">
+            {job.assets.map((a) => (
+              <li key={a.id} className="text-[13px] leading-relaxed text-muted">
+                {a.type === 'video' ? 'Video' : 'Photo'} “{a.query}” by {a.creator} on{' '}
+                <a href={a.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-blue underline-offset-4 hover:underline">
+                  {a.source}
+                </a>{' '}
+                ·{' '}
+                <a href={a.licenseUrl} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">
+                  {a.license}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }

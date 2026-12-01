@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Network-free ffmpeg for the editing agent. The server puts this folder first on the agent's PATH.
+# It refuses URLs / network protocols and only lets inputs read local files.
+exec "$(dirname "$0")/guard.sh" "${KOORPU_FFMPEG:?KOORPU_FFMPEG is not set}" "$@"

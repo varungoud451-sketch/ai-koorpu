@@ -6,12 +6,23 @@ import { JOBS_DIR } from './config.js';
 
 export const STAGES = [
   { key: 'queued', label: 'Queued', progress: 2 },
-  { key: 'analysing_reference', label: 'Analysing reference', progress: 10 },
-  { key: 'reading_footage', label: 'Reading footage', progress: 35 },
-  { key: 'planning', label: 'Planning edit', progress: 55 },
+  { key: 'preparing', label: 'Transcribing audio', progress: 4 },
+  { key: 'analysing_reference', label: 'Analysing reference', progress: 12 },
+  { key: 'reading_footage', label: 'Reading footage', progress: 30 },
+  { key: 'planning', label: 'Planning edit', progress: 48 },
+  { key: 'fetching_assets', label: 'Fetching assets', progress: 62 },
   { key: 'rendering', label: 'Rendering', progress: 70 },
   { key: 'done', label: 'Done', progress: 100 },
 ];
+
+export const OUTPUT_LENGTHS = { footage: null, 60: 60, 90: 90, 180: 180 };
+export function normaliseOptions(raw = {}) {
+  const len = String(raw.outputLength ?? 'footage');
+  return {
+    outputLength: len in OUTPUT_LENGTHS ? len : 'footage',
+    allowInternet: raw.allowInternet === true || raw.allowInternet === 'true' || raw.allowInternet === '1',
+  };
+}
 const STAGE_INDEX = Object.fromEntries(STAGES.map((s, i) => [s.key, i]));
 
 const jobs = new Map();
@@ -23,11 +34,14 @@ bus.setMaxListeners(0);
 export const jobDir = (id) => path.join(JOBS_DIR, id);
 const jobFile = (id) => path.join(jobDir(id), 'job.json');
 
-export function createJob(id, files, status = 'queued') {
+export function createJob(id, files, status = 'queued', options = {}) {
   const now = Date.now();
   const job = {
     id,
-    status, // draft (still uploading) | queued | running | done | error
+    status, // draft (still uploading) | queued | running | awaiting_approval | done | error
+    options: normaliseOptions(options),
+    assetRequests: [],
+    assets: [],
     stage: 'queued',
     progress: 2,
     error: null,
@@ -48,6 +62,7 @@ export function getJob(id) {
   try {
     const job = JSON.parse(fs.readFileSync(jobFile(id), 'utf8'));
     // A job that was mid-run when the server stopped can't resume.
+    job.options = normaliseOptions(job.options);
     if (job.status === 'running' || job.status === 'queued') {
       Object.assign(job, { status: 'error', error: 'The server restarted during this edit. Please start again.' });
     }
@@ -114,6 +129,15 @@ export function publicJob(job) {
     updatedAt,
     reference: files.reference ? { name: files.reference.name, size: files.reference.size } : null,
     footage: files.footage.map((f) => ({ name: f.name, size: f.size })),
+    options: job.options || normaliseOptions(),
+    // Shown on the approval card while the job waits for the user.
+    assetRequests: status === 'awaiting_approval' ? job.assetRequests || [] : [],
+    approvalDeadline: status === 'awaiting_approval' ? job.approvalDeadline || null : null,
+    assetSources: job.assetSources || [],
+    // Credits for the result screen.
+    assets: (job.assets || []).map(({ id, type, query, source, sourceUrl, creator, license, licenseUrl }) => ({
+      id, type, query, source, sourceUrl, creator, license, licenseUrl,
+    })),
   };
 }
 

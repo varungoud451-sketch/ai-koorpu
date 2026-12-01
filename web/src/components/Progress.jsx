@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, RotateCcw, AlertCircle } from 'lucide-react';
 import { Button, Card, Label } from './ui.jsx';
+import ApprovalCard from './ApprovalCard.jsx';
 
 // Where each stage starts on the server's 0–100 progress scale.
 const STEPS = [
-  { key: 'analysing_reference', label: 'Analysing reference', at: 10, color: '#2347FF' },
-  { key: 'reading_footage', label: 'Reading footage', at: 35, color: '#5470FF' },
-  { key: 'planning', label: 'Planning edit', at: 55, color: '#FF9461' },
+  { key: 'analysing_reference', label: 'Analysing reference', at: 4, color: '#2347FF' },
+  { key: 'reading_footage', label: 'Reading footage', at: 30, color: '#5470FF' },
+  { key: 'planning', label: 'Planning edit', at: 48, color: '#FF9461' },
   { key: 'rendering', label: 'Rendering', at: 70, color: '#FF7838' },
   { key: 'done', label: 'Done', at: 100, color: '#FF6A2B' },
 ];
+// Server stages that share a step on the stepper.
+const STEP_OF = { queued: 'analysing_reference', preparing: 'analysing_reference', fetching_assets: 'planning' };
+const stepIndex = (stage) => Math.max(0, STEPS.findIndex((s) => s.key === (STEP_OF[stage] || stage)));
 const GRADIENT = 'linear-gradient(90deg,#2347FF 0%,#5470FF 30%,#FFB089 62%,#FF6A2B 100%)';
 
 /** Fill amount so each stage covers an equal share of the track. */
 function fillPercent(stage, progress) {
-  const i = Math.max(0, STEPS.findIndex((s) => s.key === stage));
+  const i = stepIndex(stage);
   if (stage === 'done') return 100;
   const next = STEPS[i + 1];
   const frac = next ? Math.min(1, Math.max(0, (progress - STEPS[i].at) / (next.at - STEPS[i].at))) : 0;
@@ -22,7 +26,7 @@ function fillPercent(stage, progress) {
 }
 
 export function Stepper({ stage, progress, failed }) {
-  const current = Math.max(0, STEPS.findIndex((s) => s.key === stage));
+  const current = stepIndex(stage);
   const fill = fillPercent(stage, progress);
   return (
     <div className="px-3.5 sm:px-4">
@@ -145,6 +149,7 @@ export function LiveLog({ logs, defaultOpen = true }) {
 
 export default function Progress({ job, logs, onRestart, connectionError }) {
   const failed = job?.status === 'error';
+  const waiting = job?.status === 'awaiting_approval';
   const progress = job?.progress ?? 2;
 
   return (
@@ -156,12 +161,14 @@ export default function Progress({ job, logs, onRestart, connectionError }) {
             {job?.footage?.length > 0 && <Label tone="orange">{job.footage.length} clip{job.footage.length === 1 ? '' : 's'}</Label>}
           </div>
           <h2 className="mt-4 font-display text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">
-            {failed ? 'The edit stopped' : 'Editing your footage'}
+            {failed ? 'The edit stopped' : waiting ? 'Your approval is needed' : 'Editing your footage'}
           </h2>
           <p className="mt-2 max-w-[520px] text-[15px] leading-relaxed text-muted" aria-live="polite">
             {failed
               ? job.error
-              : job?.status === 'queued'
+              : waiting
+                ? 'The edit is planned. Choose whether to add stock B-roll from the internet.'
+                : job?.status === 'queued'
                 ? 'Waiting for the editor to be free…'
                 : `${job?.stageLabel || 'Starting'}. This usually takes 2–10 minutes; you can keep this tab open.`}
           </p>
@@ -171,6 +178,12 @@ export default function Progress({ job, logs, onRestart, connectionError }) {
           <span className="text-[24px] text-faint">%</span>
         </p>
       </div>
+
+      {waiting && job.assetRequests?.length > 0 && (
+        <div className="mt-8">
+          <ApprovalCard job={job} />
+        </div>
+      )}
 
       <div className="mt-10">
         <Stepper stage={job?.stage} progress={progress} failed={failed} />

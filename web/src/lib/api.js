@@ -12,7 +12,9 @@ async function request(method, url, body) {
 }
 
 export const createDraft = () => request('POST', '/api/drafts');
-export const startJob = (id) => request('POST', `/api/drafts/${id}/start`);
+export const startJob = (id, options = {}) => request('POST', `/api/drafts/${id}/start`, options);
+export const answerAssets = (id, approve) => request('POST', `/api/jobs/${id}/assets`, { approve });
+export const getConfig = () => request('GET', '/api/config');
 export const getJob = (id) => request('GET', `/api/jobs/${id}`);
 export const removeFile = (id, field, index) =>
   request('DELETE', `/api/drafts/${id}/files/${field}${field === 'footage' ? `/${index}` : ''}`);

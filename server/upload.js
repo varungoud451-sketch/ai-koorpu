@@ -114,6 +114,12 @@ export function receiveUpload(req, dir, { existing = { reference: null, footage:
       pending.push(new Promise((res, rej) => { out.on('close', res); out.on('error', rej); }));
     });
 
+    // Small text fields (job options such as outputLength / allowInternet).
+    const fields = {};
+    bb.on('field', (name, value) => {
+      if (/^[a-zA-Z]{1,32}$/.test(name)) fields[name] = String(value).slice(0, 100);
+    });
+
     bb.on('filesLimit', () => fail(new UploadError(`Upload at most ${MAX_FOOTAGE_FILES} footage files.`)));
     bb.on('error', (err) => fail(new UploadError(`Upload failed: ${err.message}`)));
     req.on('aborted', () => fail(new UploadError('Upload was cancelled.')));
@@ -127,7 +133,7 @@ export function receiveUpload(req, dir, { existing = { reference: null, footage:
       }
       if (reference?.size === 0 || footage.some((f) => f.size === 0)) return fail(new UploadError('One of the files is empty.'));
 
-      const result = { reference: existing.reference, footage: [...existing.footage, ...footage] };
+      const result = { reference: existing.reference, footage: [...existing.footage, ...footage], fields };
       if (reference) {
         if (existing.reference) fs.rmSync(path.join(dir, existing.reference.path), { force: true });
         fs.renameSync(reference.tmp, path.join(dir, reference.path));

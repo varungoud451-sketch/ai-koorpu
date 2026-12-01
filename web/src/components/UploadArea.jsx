@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Clapperboard, FolderOpen, Film, Loader2, RotateCw, X, Plus } from 'lucide-react';
 import { Button, Card, Label, Notice, ProgressBar, ProgressRing, SuccessCheck, ICON } from './ui.jsx';
 import { ACCEPT, FOOTAGE_MAX, filesFromDrop, filesFromInput, formatBytes } from '../lib/files.js';
+import EditOptions from './EditOptions.jsx';
 
 /** Drag-and-drop state with an enter/leave counter so child elements don't cause flicker. */
 function useDropTarget(onDrop) {
@@ -336,7 +337,7 @@ function FootageCard({ uploads }) {
 
 // ---------------- Section ----------------
 
-export default function UploadArea({ uploads, onStart, starting, startError }) {
+export default function UploadArea({ uploads, onStart, starting, startError, options, onOptionsChange, sources }) {
   const { reference, footage, ready, referenceReady, footageReady } = uploads;
   const busy = (reference && !referenceReady && reference.status !== 'error') || footage.some((f) => f.status === 'uploading' || f.status === 'queued');
 
@@ -352,6 +353,10 @@ export default function UploadArea({ uploads, onStart, starting, startError }) {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="flex animate-fade-up flex-col [&>*]:flex-1"><ReferenceCard uploads={uploads} /></div>
         <div className="flex animate-fade-up flex-col [animation-delay:90ms] [&>*]:flex-1"><FootageCard uploads={uploads} /></div>
+      </div>
+
+      <div className="mt-6 animate-fade-up [animation-delay:140ms]">
+        <EditOptions options={options} onChange={onOptionsChange} sources={sources} />
       </div>
 
       <div className="mt-8 animate-fade-up [animation-delay:180ms]">

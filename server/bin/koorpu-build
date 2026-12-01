@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Builds captions + the render filtergraph from plan.json (and renders with --render). Local files only.
+exec "${KOORPU_NODE:?KOORPU_NODE is not set}" "$(dirname "$0")/../tools/build.js" "$@"

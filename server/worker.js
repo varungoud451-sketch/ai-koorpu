@@ -2,13 +2,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
-import { config, PROMPTS_DIR } from './config.js';
-import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog } from './jobs.js';
+import { config, PROMPTS_DIR, ROOT } from './config.js';
+import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog, OUTPUT_LENGTHS } from './jobs.js';
+import { prepareMedia } from './media.js';
+import { fetchAssets, sanitizeRequests, writeManifest, configuredSources } from './assets.js';
 
-// Only what the edit needs: ffmpeg/ffprobe, a few harmless shell helpers, and file tools in the job folder.
+// Only what the edit needs: ffmpeg/ffprobe (network-guarded, see server/bin), the local plan builder,
+// a few harmless shell helpers, and file tools in the job folder. No web tools, no curl.
 const ALLOWED_TOOLS = [
   'Bash(ffmpeg:*)',
   'Bash(ffprobe:*)',
+  'Bash(koorpu-build:*)',
   'Bash(mkdir:*)',
   'Bash(ls:*)',
   'Read',
@@ -21,7 +25,7 @@ const ALLOWED_TOOLS = [
 const DISALLOWED_TOOLS = ['WebFetch', 'WebSearch', 'Task', 'NotebookEdit'];
 
 // Upper bound of auto-progress inside each stage, so the bar keeps moving without jumping ahead.
-const STAGE_CEILING = { queued: 9, analysing_reference: 34, reading_footage: 54, planning: 69, rendering: 97 };
+const STAGE_CEILING = { queued: 3, preparing: 11, analysing_reference: 29, reading_footage: 47, planning: 61, fetching_assets: 69, rendering: 97 };
 
 // ---------- simple one-at-a-time queue ----------
 let chain = Promise.resolve();
@@ -60,6 +64,12 @@ function childEnv() {
   if (!env.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY;
   if (config.gitBash) env.CLAUDE_CODE_GIT_BASH_PATH = config.gitBash;
   env.CLAUDE_CONFIG_DIR = config.claudeConfigDir;
+  // Guarded ffmpeg/ffprobe and koorpu-build come first on the agent's PATH.
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+  env[pathKey] = `${path.join(ROOT, 'server', 'bin')}${path.delimiter}${env[pathKey] || ''}`;
+  env.KOORPU_FFMPEG = config.ffmpegPath;
+  env.KOORPU_FFPROBE = config.ffprobePath;
+  env.KOORPU_NODE = process.execPath.replace(/\\/g, '/');
   return env;
 }
 
@@ -81,7 +91,8 @@ function stageFromTool(name, input = {}) {
   const cmd = String(input.command || '');
   const file = String(input.file_path || '');
   if (name === 'Write' && /plan\.json$/i.test(file)) return 'planning';
-  if (/ffmpeg/.test(cmd) && /output\.mp4/.test(cmd)) return 'rendering';
+  if (/koorpu-build\s+--render/.test(cmd) || (/ffmpeg/.test(cmd) && /output\.mp4/.test(cmd))) return 'rendering';
+  if (/transcript\//.test(file)) return 'reading_footage';
   if (/footage\//.test(cmd)) return 'reading_footage';
   if (/reference\./.test(cmd)) return 'analysing_reference';
   return null;
@@ -90,7 +101,7 @@ function stageFromTool(name, input = {}) {
 /**
  * Runs claude -p in the job folder. Resolves { ok, result, error }.
  */
-export function runClaude(jobId, prompt) {
+export function runClaude(jobId, prompt, { resume } = {}) {
   return new Promise((resolve) => {
     const cwd = jobDir(jobId);
     const args = [
@@ -101,6 +112,8 @@ export function runClaude(jobId, prompt) {
       '--disallowedTools', ...DISALLOWED_TOOLS,
     ];
     if (config.claudeModel) args.push('--model', config.claudeModel);
+    if (resume) args.push('--resume', resume); // continue the planning session (keeps its context)
+    let sessionId = null;
 
     addLog(jobId, '▸ Starting Claude Code…');
     let child;
@@ -123,6 +136,7 @@ export function runClaude(jobId, prompt) {
     }, config.jobTimeoutMs);
 
     const handleEvent = (evt) => {
+      if (evt.session_id) sessionId = evt.session_id;
       if (evt.type === 'assistant') {
         for (const block of evt.message?.content || []) {
           if (block.type === 'text' && block.text) {
@@ -177,7 +191,7 @@ export function runClaude(jobId, prompt) {
         return resolve({ ok: false, error: 'Claude Code is not signed in. See the README to sign in.' });
       }
       if (code !== 0 && !finalError) finalError = `Claude Code exited with code ${code}. ${stderr.slice(-300)}`.trim();
-      resolve({ ok: !finalError, result: finalResult, error: finalError });
+      resolve({ ok: !finalError, result: finalResult, error: finalError, sessionId });
     };
     child.on('error', (err) => finish(null, err));
     child.on('close', (code) => finish(code));
@@ -195,36 +209,190 @@ export function probeDuration(file) {
   });
 }
 
+// ---------- prompt text for the job options ----------
+
+function outputLengthText(len) {
+  const limit = OUTPUT_LENGTHS[len];
+  if (!limit) {
+    return 'Follow my footage (default): NO artificial limit. The length comes from the meaningful content of the raw footage ' +
+      'after removing dead air, fillers, retakes and mistakes. Never shorten it to match the reference.';
+  }
+  const label = limit === 180 ? '3 minutes' : `${limit} seconds`;
+  return `Up to ${label}: the final edit must be at most ${limit} seconds. If the cleaned-up footage is longer, keep the ` +
+    'strongest moments (the hook, the key points, the call to action) in story order and drop weaker or repeated parts. ' +
+    'If it is already shorter, do not pad it.';
+}
+
+function assetModeText(allowInternet) {
+  if (!allowInternet) {
+    return 'NOT allowed. Do not write asset_requests.json. For B-roll slots use cutaways from the raw footage, punch-ins, ' +
+      'or text cards (`broll.source.type`: "footage" or "card"). Complete Steps A-D and render.';
+  }
+  return [
+    'Allowed WITH the user\'s approval. You still have NO internet access yourself; the server fetches approved files later.',
+    '- In Step C, wherever the reference style calls for B-roll or an image that the raw footage cannot provide, add a request to',
+    '  `asset_requests.json`: an array of `{ "id": "a1", "type": "image" | "video", "query": "short stock-search phrase",',
+    '  "purpose": "why it helps, in plain words", "start_time": <output seconds>, "duration": <seconds> }`.',
+    '  Use simple, literal search phrases ("man stretching at office desk"), at most 12 requests, only where they truly help.',
+    '  Write `[]` if nothing is needed.',
+    '- Also put those slots in `plan.json` `broll` with a fallback source (footage cutaway or card), so the plan works even with no assets.',
+    '- Then STOP after Step C: do NOT render. Print `STAGE: awaiting_assets` and finish with one line saying how many assets you requested.',
+  ].join('\n');
+}
+
+function transcriptsText(index) {
+  const lines = ['- `transcript/index.json`: duration, audio, word count and pause ranges for every file'];
+  for (const it of index?.items || []) {
+    if (it.text) lines.push(`- \`${it.text}\` (lines with times) and \`${it.words}\` (word times) for \`${it.file}\`${it.language ? `, language: ${it.language}` : ''}`);
+    else lines.push(`- no transcript for \`${it.file}\`${it.hasAudio ? ' (speech model unavailable)' : ' (no audio track)'}`);
+  }
+  return lines.join('\n');
+}
+
 // ---------- the first edit ----------
+
+const approvalTimers = new Map();
+
+async function completeIfRendered(jobId, res) {
+  const out = path.join(jobDir(jobId), 'output.mp4');
+  const duration = fs.existsSync(out) ? await probeDuration(out) : 0;
+  if (duration > 0) {
+    // Keep each version so later revisions can be compared or rolled back.
+    fs.copyFileSync(out, path.join(jobDir(jobId), 'output_v1.mp4'));
+    addLog(jobId, `✓ Rendered output.mp4 (${duration.toFixed(1)}s)`);
+    advanceStage(jobId, 'done');
+    updateJob(jobId, { status: 'done', progress: 100, version: 1, error: null, outputSeconds: Math.round(duration * 10) / 10 });
+    return true;
+  }
+  const reason = res.error || 'The AI finished without producing output.mp4.';
+  addLog(jobId, `✕ ${reason}`);
+  updateJob(jobId, { status: 'error', error: reason });
+  return false;
+}
+
+/** Step 1: transcribe, analyse, plan (and render unless internet assets may be requested). */
 export function startEdit(jobId) {
   return enqueue(async () => {
     const job = getJob(jobId);
     if (!job) return;
-    updateJob(jobId, { status: 'running' });
-    advanceStage(jobId, 'analysing_reference');
+    const dir = jobDir(jobId);
+    updateJob(jobId, { status: 'running', assetSources: configuredSources() });
+    advanceStage(jobId, 'preparing');
 
-    const out = path.join(jobDir(jobId), 'output.mp4');
     try {
-      const prompt = buildPrompt('edit.md', job);
-      const res = await runClaude(jobId, prompt);
-      const duration = fs.existsSync(out) ? await probeDuration(out) : 0;
+      addLog(jobId, '▸ Preparing media (speech-to-text and pause detection)…');
+      const index = await prepareMedia(dir, job, (l) => {
+        addLog(jobId, l);
+        bumpProgress(jobId, STAGE_CEILING.preparing);
+      }).catch((err) => {
+        addLog(jobId, `  ! media prep skipped: ${err.message}`);
+        return null;
+      });
+      advanceStage(jobId, 'analysing_reference');
 
-      if (duration > 0) {
-        // Keep each version so later revisions can be compared or rolled back.
-        fs.copyFileSync(out, path.join(jobDir(jobId), 'output_v1.mp4'));
-        addLog(jobId, `✓ Rendered output.mp4 (${duration.toFixed(1)}s)`);
-        advanceStage(jobId, 'done');
-        updateJob(jobId, { status: 'done', progress: 100, version: 1, error: null });
-      } else {
-        const reason = res.error || 'The AI finished without producing output.mp4.';
-        addLog(jobId, `✕ ${reason}`);
-        updateJob(jobId, { status: 'error', error: reason });
+      const { allowInternet, outputLength } = job.options;
+      const prompt = buildPrompt('edit.md', job, {
+        OUTPUT_LENGTH: outputLengthText(outputLength),
+        ASSET_MODE: assetModeText(allowInternet),
+        TRANSCRIPTS: transcriptsText(index),
+      });
+      const res = await runClaude(jobId, prompt);
+      updateJob(jobId, { sessionId: res.sessionId || null });
+
+      if (!allowInternet) return completeIfRendered(jobId, res);
+
+      // Internet allowed: the agent stopped after planning. Ask the user before fetching anything.
+      if (!fs.existsSync(path.join(dir, 'plan.json'))) {
+        return completeIfRendered(jobId, { error: res.error || 'The AI did not produce a plan.' });
       }
+      let requests = [];
+      try {
+        requests = sanitizeRequests(JSON.parse(fs.readFileSync(path.join(dir, 'asset_requests.json'), 'utf8')));
+      } catch {
+        requests = [];
+      }
+      if (!requests.length) {
+        addLog(jobId, '▸ No internet assets requested; finishing with your footage.');
+        return finishEdit(jobId, [], { inQueue: true });
+      }
+      const deadline = Date.now() + config.approvalTimeoutMs;
+      addLog(jobId, `▸ ${requests.length} asset${requests.length === 1 ? '' : 's'} proposed. Waiting for your approval…`);
+      updateJob(jobId, { status: 'awaiting_approval', assetRequests: requests, approvalDeadline: deadline });
+      approvalTimers.set(jobId, setTimeout(() => {
+        addLog(jobId, '▸ No answer within 10 minutes; editing without internet assets.');
+        answerApproval(jobId, false);
+      }, config.approvalTimeoutMs));
     } catch (err) {
       addLog(jobId, `✕ ${err.message}`);
       updateJob(jobId, { status: 'error', error: err.message });
     }
   });
+}
+
+/** The user's answer on the approval card (or the timeout). Returns false if the job isn't waiting. */
+export function answerApproval(jobId, approve) {
+  const job = getJob(jobId);
+  if (!job || job.status !== 'awaiting_approval') return false;
+  clearTimeout(approvalTimers.get(jobId));
+  approvalTimers.delete(jobId);
+  const requests = job.assetRequests || [];
+  updateJob(jobId, { status: 'queued', approvalDeadline: null });
+  enqueue(async () => {
+    let manifest = [];
+    if (approve) {
+      updateJob(jobId, { status: 'running' });
+      advanceStage(jobId, 'fetching_assets');
+      addLog(jobId, `▸ Approved. Searching free stock sources: ${configuredSources().join(', ') || 'none configured'}…`);
+      manifest = await fetchAssets(jobDir(jobId), requests, {
+        orientation: orientationOf(jobId),
+        log: (l) => {
+          addLog(jobId, l);
+          bumpProgress(jobId, STAGE_CEILING.fetching_assets);
+        },
+      }).catch((err) => {
+        addLog(jobId, `  ! asset fetch failed: ${err.message}`);
+        return [];
+      });
+      addLog(jobId, manifest.length ? `▸ ${manifest.length} asset${manifest.length === 1 ? '' : 's'} downloaded.` : '▸ No assets found; editing with your footage only.');
+    } else {
+      addLog(jobId, '▸ Skipped internet assets; editing with your footage only.');
+    }
+    await finishEdit(jobId, manifest, { inQueue: true });
+  });
+  return true;
+}
+
+function orientationOf(jobId) {
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(jobDir(jobId), 'plan.json'), 'utf8'));
+    const w = Number(p.width ?? p.style?.width) || 1080;
+    const h = Number(p.height ?? p.style?.height) || 1920;
+    return h > w ? 'portrait' : w > h ? 'landscape' : 'square';
+  } catch {
+    return 'portrait';
+  }
+}
+
+/** Step 2 (internet mode): use the approved assets, then render. Never fails because of assets. */
+async function finishEdit(jobId, manifest, { inQueue } = {}) {
+  const run = async () => {
+    const job = getJob(jobId);
+    const dir = jobDir(jobId);
+    writeManifest(dir, manifest);
+    updateJob(jobId, { status: 'running', assets: manifest, assetRequests: [] });
+    advanceStage(jobId, 'rendering');
+    const summary = manifest.length
+      ? `${manifest.length} approved asset(s) are available:\n${manifest.map((m) => `- ${m.id} (${m.type}): ${m.file}, for "${m.purpose || m.query}" at ~${m.start_time}s`).join('\n')}`
+      : 'No assets are available (the user skipped, or nothing was found). Edit with the footage only.';
+    const prompt = buildPrompt('finish.md', job, { ASSET_SUMMARY: summary });
+    let res = await runClaude(jobId, prompt, { resume: job.sessionId });
+    if (!res.ok && job.sessionId && !fs.existsSync(path.join(dir, 'output.mp4'))) {
+      addLog(jobId, '  ! could not resume the planning session; continuing in a fresh one');
+      res = await runClaude(jobId, prompt);
+    }
+    return completeIfRendered(jobId, res);
+  };
+  return inQueue ? run() : enqueue(run);
 }
 
 // ---------- chat revisions ----------

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Network-free ffprobe for the editing agent (see ffmpeg in this folder).
+exec "$(dirname "$0")/guard.sh" "${KOORPU_FFPROBE:?KOORPU_FFPROBE is not set}" "$@"

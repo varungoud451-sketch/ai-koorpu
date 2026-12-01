@@ -3,9 +3,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import { config, WEB_DIST } from './config.js';
-import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus } from './jobs.js';
+import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normaliseOptions } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
-import { startEdit, startRevision } from './worker.js';
+import { startEdit, startRevision, answerApproval } from './worker.js';
+import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
 
 const app = express();
@@ -21,14 +22,19 @@ function withJob(req, res, next) {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-// Upload reference + footage, then queue the edit.
+// What the upload screen needs to know about this server.
+app.get('/api/config', (_req, res) => {
+  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel) });
+});
+
+// Upload reference + footage, then queue the edit. Optional fields: outputLength, allowInternet.
 app.post('/api/jobs', async (req, res) => {
   const id = crypto.randomUUID();
   const dir = jobDir(id);
   fs.mkdirSync(dir, { recursive: true });
   try {
-    const files = await receiveUpload(req, dir);
-    createJob(id, files);
+    const { fields, ...files } = await receiveUpload(req, dir);
+    createJob(id, files, 'queued', fields);
     startEdit(id);
     res.status(201).json({ jobId: id });
   } catch (err) {
@@ -92,9 +98,16 @@ app.post('/api/drafts/:id/start', withJob, (req, res) => {
   if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
   if (!job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
   if (!job.files.footage.length) return res.status(400).json({ error: 'Please add at least one raw footage clip.' });
-  updateJob(job.id, { status: 'queued' });
+  updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}) });
   startEdit(job.id);
   res.json({ jobId: job.id });
+});
+
+// The user's answer to the internet-asset approval card: { approve: true | false }.
+app.post('/api/jobs/:id/assets', withJob, (req, res) => {
+  const ok = answerApproval(req.job.id, req.body?.approve === true);
+  if (!ok) return res.status(409).json({ error: 'This edit is not waiting for an answer.' });
+  res.json(publicJob(getJob(req.job.id)));
 });
 
 app.get('/api/jobs/:id', withJob, (req, res) => res.json(publicJob(req.job)));
@@ -129,7 +142,7 @@ app.post('/api/jobs/:id/chat', withJob, async (req, res) => {
   if (!message) return res.status(400).json({ error: 'Please type what you would like to change.' });
   if (message.length > 500) return res.status(400).json({ error: 'Please keep your request under 500 characters.' });
   if (job.version < 1) return res.status(409).json({ error: 'Wait for the first edit to finish, then ask for changes.' });
-  if (job.status === 'running' || job.status === 'queued') return res.status(409).json({ error: 'I’m still working on the last change.' });
+  if (['running', 'queued', 'awaiting_approval'].includes(job.status)) return res.status(409).json({ error: 'I’m still working on the last change.' });
   if (job.revisions >= config.maxRevisions) {
     return res.status(429).json({ error: `You’ve used all ${config.maxRevisions} revisions for this edit. Start a new edit to keep going.` });
   }
