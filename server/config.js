@@ -19,11 +19,16 @@ export const config = {
   maxRevisions: 5,
   claudeModel: process.env.CLAUDE_MODEL || '',
   claudeBin: process.env.CLAUDE_BIN || findClaudeBin(),
+  // Claude Code's sign-in lives in ./.claude-home so it travels with the project (see README).
+  claudeConfigDir: process.env.CLAUDE_HOME || path.join(ROOT, '.claude-home'),
   gitBash: findGitBash(),
 };
 
-// Prefer the native claude.exe inside the global npm install so we can spawn it without a shell.
+// Prefer the native claude binary from the project's own node_modules so we can spawn it without a shell.
 function findClaudeBin() {
+  const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  const local = path.join(ROOT, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', exe);
+  if (fs.existsSync(local)) return local;
   if (process.platform !== 'win32') return 'claude';
   const candidates = [
     path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),

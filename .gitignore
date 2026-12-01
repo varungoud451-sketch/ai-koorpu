@@ -3,4 +3,5 @@ jobs/
 samples/
 web/dist/
 .env
+.claude-home/
 *.log

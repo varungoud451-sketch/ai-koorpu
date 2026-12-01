@@ -59,6 +59,7 @@ function childEnv() {
   for (const k of Object.keys(env)) if (k.startsWith('CLAUDE')) delete env[k];
   if (!env.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY;
   if (config.gitBash) env.CLAUDE_CODE_GIT_BASH_PATH = config.gitBash;
+  env.CLAUDE_CONFIG_DIR = config.claudeConfigDir;
   return env;
 }
 
