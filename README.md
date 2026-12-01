@@ -9,7 +9,10 @@ Claude uses **ffmpeg** to look at both videos, writes `plan.json`, and renders `
 
 ## Run it
 
-You need Node.js 20+, ffmpeg, and Git for Windows (Claude Code uses Git Bash for its shell).
+**Easiest:** double-click **`Start AI Koorpu.bat`** in this folder. It starts the server and opens the app in your
+browser. Close the black window to stop it.
+
+Or from a terminal: you need Node.js 20+, ffmpeg, and Git for Windows (Claude Code uses Git Bash for its shell).
 
 ```powershell
 npm install
