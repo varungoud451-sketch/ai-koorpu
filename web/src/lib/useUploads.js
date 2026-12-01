@@ -1,20 +1,25 @@
-// Upload state for the two upload steps. Files upload one at a time, in the order they were picked,
+// Upload state for the reference and raw-footage cards. Files upload one at a time, in order,
 // so the server keeps footage in the same order the user sees.
 import { useCallback, useRef, useState } from 'react';
-import { createDraft, removeFile, uploadFile } from './api.js';
+import { clearFootage, createDraft, removeFile, uploadFile } from './api.js';
 import { FOOTAGE_MAX, REFERENCE_MAX, formatBytes, isVideo } from './files.js';
 
 let nextKey = 1;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function useUploads() {
   const [items, setItems] = useState([]); // { key, field, file, name, size, progress, status, error }
-  const [notice, setNotice] = useState(null); // validation message shown above the steps
+  const [folderName, setFolderName] = useState(null);
+  const [notices, setNotices] = useState({ reference: null, footage: null }); // { tone: 'info'|'error', text }
   const draftRef = useRef(null);
   const queue = useRef(Promise.resolve());
   const aborts = useRef(new Map());
   const removed = useRef(new Set());
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   const patch = (key, p) => setItems((list) => list.map((it) => (it.key === key ? { ...it, ...p } : it)));
+  const notify = (field, notice) => setNotices((n) => ({ ...n, [field]: notice }));
 
   const ensureDraft = useCallback(async () => {
     if (!draftRef.current) draftRef.current = createDraft().then((d) => d.id);
@@ -47,99 +52,150 @@ export function useUploads() {
     [ensureDraft],
   );
 
+  const drop = (keys) => {
+    keys.forEach((k) => {
+      removed.current.add(k);
+      aborts.current.get(k)?.();
+    });
+    setItems((list) => list.filter((it) => !keys.includes(it.key)));
+  };
+
+  /** Remove every footage clip (local + server). */
+  const clearAllFootage = useCallback(async () => {
+    const footage = itemsRef.current.filter((it) => it.field === 'footage');
+    drop(footage.map((it) => it.key));
+    setFolderName(null);
+    notify('footage', null);
+    if (footage.some((it) => it.status === 'done') && draftRef.current) {
+      try {
+        await clearFootage(await draftRef.current);
+      } catch (err) {
+        notify('footage', { tone: 'error', text: err.message });
+      }
+    }
+  }, []);
+
+  /**
+   * Add files to a card. options.folderName labels a picked folder; options.replace swaps out the current clips.
+   */
   const addFiles = useCallback(
-    (field, fileList) => {
-      setNotice(null);
-      const files = [...fileList];
-      const rejected = files.filter((f) => !isVideo(f));
-      let accepted = files.filter(isVideo);
-      const problems = [];
-      if (rejected.length) problems.push(`${rejected.map((f) => `"${f.name}"`).join(', ')} ${rejected.length > 1 ? 'are' : 'is'} not a video.`);
+    async (field, fileList, { folderName: folder = null, replace = false } = {}) => {
+      const all = [...fileList];
+      const videos = all.filter(isVideo);
+      const ignored = all.length - videos.length;
 
       if (field === 'reference') {
-        accepted = accepted.slice(0, 1);
-        if (accepted[0] && accepted[0].size > REFERENCE_MAX) {
-          problems.push(`The reference must be 200 MB or smaller (this one is ${formatBytes(accepted[0].size)}).`);
-          accepted = [];
+        const file = videos[0];
+        if (!file) return notify('reference', { tone: 'error', text: 'That isn’t a supported video. Use MP4, MOV, MKV, WebM or M4V.' });
+        if (file.size > REFERENCE_MAX) {
+          return notify('reference', { tone: 'error', text: `The reference must be 200 MB or smaller. This one is ${formatBytes(file.size)}.` });
         }
-      } else {
-        const used = items.filter((it) => it.field === 'footage' && it.status !== 'error').reduce((s, it) => s + it.size, 0);
-        let total = used;
-        accepted = accepted.filter((f) => {
-          if (total + f.size > FOOTAGE_MAX) return false;
-          total += f.size;
-          return true;
-        });
-        if (accepted.length < files.filter(isVideo).length) problems.push('Raw footage can be up to 1 GB in total. Some files were left out.');
+        notify('reference', null);
+        drop(itemsRef.current.filter((it) => it.field === 'reference').map((it) => it.key));
+        const item = { key: nextKey++, field, file, name: file.name, size: file.size, progress: 0, status: 'queued', error: null };
+        setItems((list) => [...list, item]);
+        runUpload(item);
+        return;
       }
-      if (problems.length) setNotice(problems.join(' '));
+
+      if (!videos.length) {
+        return notify('footage', {
+          tone: 'error',
+          text: all.length ? `No video files found${folder ? ` in “${folder}”` : ''}. Supported: MP4, MOV, MKV, WebM, M4V.` : 'That folder is empty.',
+        });
+      }
+      if (replace) await clearAllFootage();
+
+      const current = replace ? [] : itemsRef.current.filter((it) => it.field === 'footage' && it.status !== 'error');
+      let total = current.reduce((s, it) => s + it.size, 0);
+      const accepted = [];
+      let overLimit = 0;
+      for (const f of videos) {
+        if (total + f.size > FOOTAGE_MAX) overLimit++;
+        else {
+          accepted.push(f);
+          total += f.size;
+        }
+      }
+
+      const parts = [];
+      if (ignored) parts.push(`ignored ${plural(ignored, 'non-video file')}`);
+      if (overLimit) parts.push(`left out ${plural(overLimit, 'clip')} to stay under 1 GB`);
+      notify('footage', parts.length ? { tone: overLimit ? 'error' : 'info', text: `Added ${plural(accepted.length, 'clip')}; ${parts.join(' and ')}.` } : null);
       if (!accepted.length) return;
 
+      if (folder) setFolderName(folder);
       const newItems = accepted.map((file) => ({
-        key: nextKey++,
-        field,
-        file,
-        name: file.name,
-        size: file.size,
-        progress: 0,
-        status: 'queued',
-        error: null,
+        key: nextKey++, field, file, name: file.name, size: file.size, progress: 0, status: 'queued', error: null,
       }));
-
-      // A new reference replaces the old one (the server replaces it too).
-      if (field === 'reference') {
-        items.filter((it) => it.field === 'reference').forEach((it) => {
-          removed.current.add(it.key);
-          aborts.current.get(it.key)?.();
-        });
-      }
-      setItems((list) => [...(field === 'reference' ? list.filter((it) => it.field !== 'reference') : list), ...newItems]);
+      setItems((list) => [...list, ...newItems]);
       newItems.forEach(runUpload);
     },
-    [items, runUpload],
+    [runUpload, clearAllFootage],
   );
 
-  const remove = useCallback(
-    async (key) => {
-      const item = items.find((it) => it.key === key);
-      if (!item) return;
-      removed.current.add(key);
-      aborts.current.get(key)?.();
-      // Server index = position among footage that finished uploading.
-      const serverIndex = items.filter((it) => it.field === 'footage' && it.status === 'done').findIndex((it) => it.key === key);
-      setItems((list) => list.filter((it) => it.key !== key));
-      if (item.status === 'done' && draftRef.current) {
-        const draftId = await draftRef.current;
-        try {
-          await removeFile(draftId, item.field, serverIndex);
-        } catch (err) {
-          setNotice(err.message);
-        }
+  const remove = useCallback(async (key) => {
+    const list = itemsRef.current;
+    const item = list.find((it) => it.key === key);
+    if (!item) return;
+    // Server index = position among footage that finished uploading.
+    const serverIndex = list.filter((it) => it.field === 'footage' && it.status === 'done').findIndex((it) => it.key === key);
+    drop([key]);
+    if (item.field === 'footage' && list.filter((it) => it.field === 'footage').length === 1) setFolderName(null);
+    if (item.status === 'done' && draftRef.current) {
+      try {
+        await removeFile(await draftRef.current, item.field, serverIndex);
+      } catch (err) {
+        notify(item.field, { tone: 'error', text: err.message });
       }
-    },
-    [items],
-  );
+    }
+  }, []);
 
   const retry = useCallback((key) => {
-    const item = items.find((it) => it.key === key);
+    const item = itemsRef.current.find((it) => it.key === key);
     if (!item) return;
     patch(key, { status: 'queued', error: null, progress: 0 });
     runUpload(item);
-  }, [items, runUpload]);
+  }, [runUpload]);
+
+  /** Stop uploads that haven't finished for one card. */
+  const cancelPending = useCallback((field) => {
+    drop(itemsRef.current.filter((it) => it.field === field && (it.status === 'uploading' || it.status === 'queued')).map((it) => it.key));
+  }, []);
 
   const reset = useCallback(() => {
     aborts.current.forEach((abort) => abort());
     draftRef.current = null;
     queue.current = Promise.resolve();
     setItems([]);
-    setNotice(null);
+    setFolderName(null);
+    setNotices({ reference: null, footage: null });
   }, []);
 
-  const reference = items.filter((it) => it.field === 'reference');
+  const reference = items.find((it) => it.field === 'reference') || null;
   const footage = items.filter((it) => it.field === 'footage');
-  const ready =
-    reference.length === 1 && reference[0].status === 'done' &&
-    footage.length > 0 && footage.every((it) => it.status === 'done');
+  const footageBytes = footage.reduce((s, it) => s + it.size, 0);
+  const footageUploaded = footage.reduce((s, it) => s + (it.size * it.progress) / 100, 0);
+  const referenceReady = reference?.status === 'done';
+  const footageReady = footage.length > 0 && footage.every((it) => it.status === 'done');
 
-  return { reference, footage, addFiles, remove, retry, reset, ready, notice, setNotice, getDraftId: () => draftRef.current };
+  return {
+    reference,
+    footage,
+    folderName,
+    footageBytes,
+    footageProgress: footageBytes ? Math.round((footageUploaded / footageBytes) * 100) : 0,
+    referenceReady,
+    footageReady,
+    ready: referenceReady && footageReady,
+    notices,
+    dismissNotice: (field) => notify(field, null),
+    addFiles,
+    remove,
+    retry,
+    cancelPending,
+    clearAllFootage,
+    reset,
+    getDraftId: () => draftRef.current,
+  };
 }

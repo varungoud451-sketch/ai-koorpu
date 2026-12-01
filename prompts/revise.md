@@ -22,7 +22,8 @@ You only have ffmpeg, ffprobe and file tools. Work quickly: aim to finish within
 2. Print `STAGE: rendering`. Re-render only the segments that changed (or all of them if timing changed),
    then rebuild `output.mp4` with the concat demuxer and `-movflags +faststart`, overwriting the old file.
    Check the new `output.mp4` with ffprobe.
-3. Finish with one line that starts with `REPLY:` and tells the user, in one or two friendly sentences, what you changed.
+3. Finish with one line that starts with `REPLY:` and tells the user, in one or two short, friendly sentences, what you changed
+   and how it will look or feel. No file names, codecs, resolutions, font sizes or other technical details.
    Example: `REPLY: I tightened every shot to about 0.8 seconds, so the edit now feels much punchier.`
 
 ## Shell rules (other commands are blocked and waste time)

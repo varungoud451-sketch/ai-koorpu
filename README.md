@@ -66,7 +66,7 @@ Revisions should end with a line `REPLY: <short message for the user>`.
 | `POST /api/jobs` | Multipart upload: `reference` (1 file, ≤200 MB) + `footage` (many, ≤1 GB total). Starts the edit. Returns `{ jobId }` |
 | `POST /api/drafts` | Step-by-step upload used by the web app: create a draft |
 | `POST /api/drafts/:id/files` | Add `footage` or replace `reference` (one request per file, with progress) |
-| `DELETE /api/drafts/:id/files/reference` · `/footage/:index` | Remove an uploaded file |
+| `DELETE /api/drafts/:id/files/reference` · `/footage/:index` · `/footage` | Remove the reference, one clip, or all clips |
 | `POST /api/drafts/:id/start` | Start editing the draft. Returns `{ jobId }` |
 | `GET /api/jobs/:id` | Status, stage, progress, version |
 | `GET /api/jobs/:id/events` | Server-Sent Events: `status` and live `log` lines |

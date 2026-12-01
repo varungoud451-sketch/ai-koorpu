@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Nav from './components/Nav.jsx';
-import UploadSteps from './components/UploadSteps.jsx';
+import Hero from './components/Hero.jsx';
+import UploadArea from './components/UploadArea.jsx';
 import Progress from './components/Progress.jsx';
 import Result from './components/Result.jsx';
-import Assistant from './components/Assistant.jsx';
-import { Card } from './components/ui.jsx';
+import ChatDock from './components/ChatDock.jsx';
+import { HowItWorks, Footer } from './components/Sections.jsx';
 import { useUploads } from './lib/useUploads.js';
 import { useJob } from './lib/useJob.js';
 import { sendChat, startJob } from './lib/api.js';
 
 const JOB_KEY = 'koorpu:job';
 const chatKey = (id) => `koorpu:chat:${id}`;
+const scrollToStart = () => document.getElementById('start')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 export default function App() {
   const uploads = useUploads();
@@ -20,6 +22,8 @@ export default function App() {
   const [startError, setStartError] = useState(null);
   const [messages, setMessages] = useState([]);
   const [chatBusy, setChatBusy] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(false);
 
   // Remember the job (and its chat) so a page refresh doesn't lose it.
   useEffect(() => {
@@ -37,6 +41,11 @@ export default function App() {
     fetch(`/api/jobs/${jobId}`).then((r) => r.status === 404 && setJobId(null)).catch(() => {});
   }, [jobId]);
 
+  const openChat = useCallback((open) => {
+    setChatOpen(open);
+    if (open) setUnread(false);
+  }, []);
+
   const start = async () => {
     setStarting(true);
     setStartError(null);
@@ -44,7 +53,7 @@ export default function App() {
       const draftId = await uploads.getDraftId();
       const { jobId: id } = await startJob(draftId);
       setJobId(id);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      requestAnimationFrame(scrollToStart);
     } catch (err) {
       setStartError(err.message);
     } finally {
@@ -57,6 +66,7 @@ export default function App() {
     uploads.reset();
     setJobId(null);
     setChatBusy(false);
+    requestAnimationFrame(scrollToStart);
   };
 
   const send = async (text) => {
@@ -69,6 +79,7 @@ export default function App() {
       setMessages((m) => [...m, { role: 'assistant', text: err.message, error: true }]);
     } finally {
       setChatBusy(false);
+      setUnread((u) => u || !document.querySelector('[aria-label="Assistant"][role="dialog"]'));
     }
   };
 
@@ -77,48 +88,55 @@ export default function App() {
   const revising = hasResult && (working || chatBusy);
   const revisionsLeft = hasResult ? Math.max(0, 5 - (job.revisions || 0)) : null;
 
-  let hint = 'Upload a reference and your footage. Once your first edit is ready, ask me for changes here.';
-  if (jobId && !hasResult) hint = 'I’m editing your footage. When it’s ready, tell me what to change.';
-  if (hasResult) hint = revisionsLeft ? 'What should I change? Try one of the suggestions below.' : 'You’ve used all 5 revisions for this edit.';
+  let hint = 'Hi! Upload a reference and your raw folder. Once your first edit is ready, tell me what to change and I’ll make a new version.';
+  if (jobId && !hasResult) hint = 'I’m making your first edit now. When it’s ready, tell me what to change: pacing, captions, colour, music energy.';
+  if (hasResult) hint = revisionsLeft ? 'Your edit is ready. What should I change? Try a suggestion below or describe it in your own words.' : 'You’ve used all 5 revisions for this edit. Start a new edit to keep going.';
+
+  let heading = { eyebrow: 'Start here', title: 'Two uploads. One edit that feels like the reference.' };
+  if (jobId && !hasResult) heading = { eyebrow: 'In progress', title: 'Sit back. The cutting is happening.' };
+  if (hasResult) heading = { eyebrow: 'Done', title: 'Compare, download, refine.' };
 
   return (
     <div className="min-h-screen bg-white">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm">
-        Skip to content
+      <a href="#start" className="sr-only z-50 focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:rounded-[10px] focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
+        Skip to upload
       </a>
       <Nav />
+      <main>
+        <Hero />
 
-      <main id="main" className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
-        <section className="max-w-2xl pt-16 pb-12 sm:pt-24 sm:pb-16">
-          <h1 className="font-serif text-[44px] leading-[1.05] tracking-[-0.01em] text-ink sm:text-[64px]">
-            Edit like the reference. <span className="italic text-muted">In minutes.</span>
-          </h1>
-          <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-muted">
-            Upload a video whose style you love and your raw footage. AI Koorpu studies the pace, captions, colour and energy, then
-            cuts your clips the same way.
-          </p>
+        <section id="start" className="scroll-mt-16 border-y border-line bg-canvas py-20 sm:py-28" aria-labelledby="start-title">
+          <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
+            <div className="mb-10 max-w-[640px] sm:mb-12">
+              <p className="text-[13px] font-semibold tracking-[0.08em] text-blue uppercase">{heading.eyebrow}</p>
+              <h2 id="start-title" className="mt-3 font-display text-[32px] leading-[1.1] font-bold tracking-[-0.035em] text-balance text-ink sm:text-[40px]">
+                {heading.title}
+              </h2>
+            </div>
+
+            {!jobId && <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} />}
+            {jobId && !job && <div className="rounded-[20px] border border-line bg-white p-10 text-[14px] text-muted" aria-live="polite">Connecting…</div>}
+            {jobId && job && !hasResult && <Progress job={job} logs={logs} onRestart={restart} connectionError={connectionError} />}
+            {hasResult && <Result job={job} revising={revising} onRestart={restart} onOpenChat={() => openChat(true)} />}
+          </div>
         </section>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
-          <Card>
-            {!jobId && <UploadSteps uploads={uploads} onStart={start} starting={starting} startError={startError} />}
-            {jobId && !job && <div className="p-8 text-[13px] text-muted" aria-live="polite">Connecting…</div>}
-            {jobId && job && !hasResult && <Progress job={job} logs={logs} onRestart={restart} connectionError={connectionError} />}
-            {hasResult && <Result job={job} revising={revising} onRestart={restart} />}
-          </Card>
-
-          <aside className="lg:sticky lg:top-6">
-            <Assistant
-              messages={messages}
-              onSend={send}
-              canChat={hasResult && revisionsLeft > 0}
-              busy={revising}
-              revisionsLeft={revisionsLeft}
-              hint={hint}
-            />
-          </aside>
-        </div>
+        <HowItWorks />
       </main>
+      <Footer />
+
+      <ChatDock
+        open={chatOpen}
+        onOpenChange={openChat}
+        messages={messages}
+        onSend={send}
+        canChat={hasResult && revisionsLeft > 0 && !revising}
+        busy={revising}
+        editing={Boolean(jobId) && !hasResult && working}
+        revisionsLeft={revisionsLeft}
+        hint={hint}
+        unread={unread}
+      />
     </div>
   );
 }

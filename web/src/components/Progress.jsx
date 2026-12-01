@@ -1,44 +1,97 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, AlertCircle, RotateCcw } from 'lucide-react';
-import { Button, ProgressBar, ICON } from './ui.jsx';
+import { ChevronDown, RotateCcw, AlertCircle } from 'lucide-react';
+import { Button, Card, Label } from './ui.jsx';
 
+// Where each stage starts on the server's 0–100 progress scale.
 const STEPS = [
-  { key: 'analysing_reference', label: 'Analysing reference' },
-  { key: 'reading_footage', label: 'Reading footage' },
-  { key: 'planning', label: 'Planning edit' },
-  { key: 'rendering', label: 'Rendering' },
-  { key: 'done', label: 'Done' },
+  { key: 'analysing_reference', label: 'Analysing reference', at: 10, color: '#2347FF' },
+  { key: 'reading_footage', label: 'Reading footage', at: 35, color: '#5470FF' },
+  { key: 'planning', label: 'Planning edit', at: 55, color: '#FF9461' },
+  { key: 'rendering', label: 'Rendering', at: 70, color: '#FF7838' },
+  { key: 'done', label: 'Done', at: 100, color: '#FF6A2B' },
 ];
+const GRADIENT = 'linear-gradient(90deg,#2347FF 0%,#5470FF 30%,#FFB089 62%,#FF6A2B 100%)';
 
-function Stepper({ stage, failed }) {
+/** Fill amount so each stage covers an equal share of the track. */
+function fillPercent(stage, progress) {
+  const i = Math.max(0, STEPS.findIndex((s) => s.key === stage));
+  if (stage === 'done') return 100;
+  const next = STEPS[i + 1];
+  const frac = next ? Math.min(1, Math.max(0, (progress - STEPS[i].at) / (next.at - STEPS[i].at))) : 0;
+  return (i + frac) * 25;
+}
+
+export function Stepper({ stage, progress, failed }) {
   const current = Math.max(0, STEPS.findIndex((s) => s.key === stage));
+  const fill = fillPercent(stage, progress);
   return (
-    <ol className="grid grid-cols-5 gap-2" aria-label="Edit progress">
-      {STEPS.map((s, i) => {
-        const done = i < current || stage === 'done';
-        const active = i === current && stage !== 'done';
-        return (
-          <li key={s.key} className="min-w-0" aria-current={active ? 'step' : undefined}>
-            <div className={`h-0.5 rounded-full transition-colors duration-500 ${done || active ? 'bg-accent' : 'bg-line'}`} />
-            <div className="mt-3 flex items-start gap-1.5">
+    <div className="px-3.5 sm:px-4">
+      <div className="relative h-7">
+        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full" style={{ background: GRADIENT }}>
+          <div className="absolute inset-y-0 right-0 bg-[#f1ede8] transition-[width] duration-700 ease-out" style={{ width: `${100 - fill}%` }} />
+        </div>
+        {STEPS.map((s, i) => {
+          const done = i < current || stage === 'done';
+          const active = i === current && stage !== 'done';
+          return (
+            <span
+              key={s.key}
+              className="absolute top-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white transition-colors duration-500"
+              style={{
+                left: `${i * 25}%`,
+                background: done ? s.color : '#fff',
+                borderColor: done || active ? (failed && active ? '#D23A2A' : s.color) : '#ECE7E1',
+                boxShadow: active && !failed ? `0 0 0 6px ${s.color}22` : undefined,
+              }}
+              aria-hidden="true"
+            >
               {done ? (
-                <Check size={13} strokeWidth={2} className="shrink-0 text-accent" aria-hidden="true" />
-              ) : active && !failed ? (
-                <span className="size-1.5 shrink-0 animate-pulse-dot rounded-full bg-accent" aria-hidden="true" />
+                <svg viewBox="0 0 24 24" width="13" height="13" className="check-draw">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               ) : active && failed ? (
-                <AlertCircle size={13} strokeWidth={1.75} className="shrink-0 text-danger" aria-hidden="true" />
-              ) : null}
-              <span className={`text-[12px] leading-snug sm:text-[13px] ${done || active ? 'text-ink' : 'text-faint'}`}>{s.label}</span>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+                <AlertCircle size={13} strokeWidth={2} className="text-danger" />
+              ) : active ? (
+                <span className="size-2 animate-dot rounded-full" style={{ background: s.color }} />
+              ) : (
+                <span className="size-1.5 rounded-full bg-[#ddd6cd]" />
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <ol className="relative mt-3 h-9" aria-label="Edit progress">
+        {STEPS.map((s, i) => {
+          const done = i < current || stage === 'done';
+          const active = i === current && stage !== 'done';
+          const align = i === 0 ? 'translate-x-[-14px] text-left' : i === 4 ? 'translate-x-[calc(-100%+14px)] text-right' : '-translate-x-1/2 text-center';
+          return (
+            <li
+              key={s.key}
+              className={`absolute top-0 w-[19%] text-[12px] leading-snug sm:w-auto sm:text-[13px] ${align} ${active ? 'font-semibold text-ink' : done ? 'text-ink' : 'text-faint'}`}
+              style={{ left: `${i * 25}%` }}
+              aria-current={active ? 'step' : undefined}
+            >
+              {s.label}
+              <span className="sr-only">{done ? ' (done)' : active ? ' (in progress)' : ''}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
-function LiveLog({ logs }) {
-  const [open, setOpen] = useState(false);
+function lineClass(l) {
+  if (l.startsWith('$')) return 'text-white';
+  if (l.trimStart().startsWith('!') || l.startsWith('✕')) return 'text-[#FF9A6E]';
+  if (l.startsWith('✓')) return 'text-[#7BE0A8]';
+  if (/^STAGE:/.test(l)) return 'text-[#8EA2FF]';
+  return 'text-[#A9B3C7]';
+}
+
+export function LiveLog({ logs, defaultOpen = true }) {
+  const [open, setOpen] = useState(defaultOpen);
   const box = useRef(null);
   const stick = useRef(true);
 
@@ -47,18 +100,23 @@ function LiveLog({ logs }) {
   }, [logs, open]);
 
   return (
-    <div className="rounded-[10px] border border-line">
+    <div className="overflow-hidden rounded-[16px] bg-ink shadow-[0_16px_40px_-20px_rgba(11,18,32,.6)]">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls="live-log"
-        className="flex w-full items-center justify-between px-4 py-3 text-[13px] text-muted hover:text-ink"
+        className="flex w-full items-center justify-between px-5 py-3.5 text-[13px] text-white/80 hover:text-white"
       >
-        <span>
-          Live log <span className="text-faint">· {logs.length} lines</span>
+        <span className="flex items-center gap-2.5">
+          <span className="relative flex size-2">
+            <span className="absolute inset-0 animate-ping rounded-full bg-[#7BE0A8]/60" />
+            <span className="relative size-2 rounded-full bg-[#7BE0A8]" />
+          </span>
+          Live log
+          <span className="text-white/40">{logs.length} lines</span>
         </span>
-        <ChevronDown {...ICON} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronDown size={16} strokeWidth={1.75} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (
         <div
@@ -68,50 +126,66 @@ function LiveLog({ logs }) {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
           }}
-          className="max-h-72 overflow-auto border-t border-line bg-subtle px-4 py-3 font-mono text-[11.5px] leading-relaxed text-muted"
+          className="log-scroll max-h-64 overflow-auto border-t border-white/10 px-5 py-4 font-mono text-[12px] leading-[1.7]"
           role="log"
           aria-live="off"
         >
-          {logs.length ? logs.map((l, i) => (
-            <div key={i} className={`whitespace-pre-wrap break-words ${l.startsWith('$') ? 'text-ink' : ''}`}>{l}</div>
-          )) : <div>Waiting for the first log line…</div>}
+          {logs.length ? (
+            logs.map((l, i) => (
+              <div key={i} className={`break-words whitespace-pre-wrap ${lineClass(l)}`}>{l}</div>
+            ))
+          ) : (
+            <div className="text-white/40">Waiting for the first log line…</div>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-export default function Progress({ job, logs, title = 'Editing your footage', onRestart, connectionError }) {
+export default function Progress({ job, logs, onRestart, connectionError }) {
   const failed = job?.status === 'error';
   const progress = job?.progress ?? 2;
 
   return (
-    <div className="space-y-7 p-6 sm:p-8">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h2 className="text-[17px] font-medium text-ink">{failed ? 'The edit stopped' : title}</h2>
-          <p className="mt-1 text-[13px] text-muted" aria-live="polite">
+    <Card className="animate-fade-up p-6 sm:p-10">
+      <div className="flex flex-wrap items-start justify-between gap-6">
+        <div className="min-w-0">
+          <div className="flex flex-wrap gap-2">
+            {job?.reference && <Label tone="blue" className="max-w-[240px]"><span className="truncate">{job.reference.name}</span></Label>}
+            {job?.footage?.length > 0 && <Label tone="orange">{job.footage.length} clip{job.footage.length === 1 ? '' : 's'}</Label>}
+          </div>
+          <h2 className="mt-4 font-display text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">
+            {failed ? 'The edit stopped' : 'Editing your footage'}
+          </h2>
+          <p className="mt-2 max-w-[520px] text-[15px] leading-relaxed text-muted" aria-live="polite">
             {failed
               ? job.error
               : job?.status === 'queued'
                 ? 'Waiting for the editor to be free…'
-                : `${job?.stageLabel || 'Starting'}…  You can leave this page open.`}
+                : `${job?.stageLabel || 'Starting'}. This usually takes 2–10 minutes; you can keep this tab open.`}
           </p>
         </div>
-        <span className="text-[13px] tabular-nums text-muted">{progress}%</span>
+        <p className="font-display text-[48px] leading-none font-bold tracking-[-0.04em] text-ink tabular-nums sm:text-[56px]">
+          {progress}
+          <span className="text-[24px] text-faint">%</span>
+        </p>
       </div>
 
-      <ProgressBar value={progress} label="Overall progress" />
-      <Stepper stage={job?.stage} failed={failed} />
+      <div className="mt-10">
+        <Stepper stage={job?.stage} progress={progress} failed={failed} />
+      </div>
 
-      {connectionError && <p role="alert" className="text-[13px] text-danger">{connectionError}</p>}
+      {connectionError && <p role="alert" className="mt-6 text-[13px] text-danger">{connectionError}</p>}
       {failed && (
-        <Button variant="secondary" onClick={onRestart}>
-          <RotateCcw {...ICON} aria-hidden="true" /> Start a new edit
+        <Button variant="secondary" className="mt-6" onClick={onRestart}>
+          <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" /> Start a new edit
         </Button>
       )}
 
-      <LiveLog logs={logs} />
-    </div>
+      <div className="mt-8">
+        <LiveLog logs={logs} />
+      </div>
+    </Card>
   );
 }

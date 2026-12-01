@@ -75,11 +75,15 @@ app.delete('/api/drafts/:id/files/:field{/:index}', withJob, (req, res) => {
   if (req.params.field === 'reference') {
     removed = files.reference;
     files.reference = null;
+  } else if (req.params.field === 'footage' && req.params.index === undefined) {
+    // No index: clear all footage (used when the user picks a different folder).
+    removed = files.footage;
+    files.footage = [];
   } else if (req.params.field === 'footage') {
     [removed] = files.footage.splice(Number(req.params.index), 1);
   }
   if (!removed) return res.status(404).json({ error: 'File not found.' });
-  fs.rm(path.join(jobDir(job.id), removed.path), { force: true }, () => {});
+  for (const f of [removed].flat()) fs.rm(path.join(jobDir(job.id), f.path), { force: true }, () => {});
   res.json(publicJob(updateJob(job.id, { files })));
 });
 
