@@ -65,7 +65,7 @@ export default function Result({ job, revising, onRestart }) {
         </div>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5">
         <Player label="Reference" src={referenceUrl(job.id)} />
         <Player
           label="Your edit"
