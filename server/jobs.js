@@ -23,11 +23,11 @@ bus.setMaxListeners(0);
 export const jobDir = (id) => path.join(JOBS_DIR, id);
 const jobFile = (id) => path.join(jobDir(id), 'job.json');
 
-export function createJob(id, files) {
+export function createJob(id, files, status = 'queued') {
   const now = Date.now();
   const job = {
     id,
-    status: 'queued', // queued | running | done | error
+    status, // draft (still uploading) | queued | running | done | error
     stage: 'queued',
     progress: 2,
     error: null,
@@ -112,8 +112,8 @@ export function publicJob(job) {
     revisions,
     createdAt,
     updatedAt,
-    reference: files.reference.name,
-    footage: files.footage.map((f) => f.name),
+    reference: files.reference ? { name: files.reference.name, size: files.reference.size } : null,
+    footage: files.footage.map((f) => ({ name: f.name, size: f.size })),
   };
 }
 

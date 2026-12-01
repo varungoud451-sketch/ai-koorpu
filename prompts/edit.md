@@ -53,6 +53,12 @@ Before each step, print the marker on its own line exactly as shown, so the app 
    - Join the parts with the concat demuxer into `output.mp4`, then add `-movflags +faststart`.
    - Check `output.mp4` with ffprobe (it must have video, a duration above 0, and play).
 
+## Shell rules (other commands are blocked and waste time)
+- You are already in the job folder. Never `cd`. Use relative paths.
+- Allowed commands: `ffmpeg`, `ffprobe`, `mkdir`, `ls`. Chain them with `&&` if you like.
+- No shell scripts, loops, variables, `$(...)`, heredocs, `cat`, `grep`, `tail`, `awk` or pipes.
+  Write one plain ffmpeg command per segment instead, and use the Read tool to read text files.
+
 ## Rules
 - Only write files inside the current folder. Do not delete the inputs.
 - If a filter fails (for example `drawtext` with no font), simplify and try again rather than giving up.

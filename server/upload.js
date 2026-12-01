@@ -21,9 +21,14 @@ function safeName(name, fallback) {
 
 /**
  * Writes "reference" to <dir>/reference<ext> and each "footage" file to <dir>/footage/NN_<name>.
- * Resolves with { reference, footage[] }. Rejects with UploadError on bad input.
+ *
+ * existing: files already uploaded to this job ({ reference, footage[] }), used for the
+ *           step-by-step upload in the web app. Limits count those files too.
+ * partial:  when true, don't require both a reference and footage in this request.
+ *
+ * Resolves with the full { reference, footage[] }. Rejects with UploadError on bad input.
  */
-export function receiveUpload(req, dir) {
+export function receiveUpload(req, dir, { existing = { reference: null, footage: [] }, partial = false } = {}) {
   return new Promise((resolve, reject) => {
     let bb;
     try {
@@ -40,7 +45,9 @@ export function receiveUpload(req, dir) {
 
     let reference = null;
     const footage = [];
-    let footageBytes = 0;
+    let footageBytes = existing.footage.reduce((sum, f) => sum + f.size, 0);
+    let nextNumber = existing.footage.reduce((max, f) => Math.max(max, parseInt(path.basename(f.path), 10) || 0), 0) + 1;
+    const written = []; // paths to remove if the upload fails
     let failed = null;
     const pending = [];
 
@@ -49,6 +56,7 @@ export function receiveUpload(req, dir) {
       failed = err;
       req.unpipe(bb);
       req.resume(); // drain the rest so the client gets our response
+      Promise.allSettled(pending).then(() => written.forEach((p) => fs.rm(p, { force: true }, () => {})));
       reject(err);
     };
 
@@ -69,18 +77,24 @@ export function receiveUpload(req, dir) {
         stream.resume();
         return fail(new UploadError('Only one reference video is allowed.'));
       }
+      if (field === 'footage' && existing.footage.length + footage.length >= MAX_FOOTAGE_FILES) {
+        stream.resume();
+        return fail(new UploadError(`Upload at most ${MAX_FOOTAGE_FILES} footage files.`));
+      }
 
       let target;
       let entry;
       if (field === 'reference') {
-        target = path.join(dir, `reference${ext || '.mp4'}`);
-        entry = reference = { name: info.filename, path: path.basename(target), size: 0 };
+        // Upload to a temp name so a failed replacement keeps the old reference.
+        target = path.join(dir, `reference.uploading${ext || '.mp4'}`);
+        entry = reference = { name: info.filename, path: `reference${ext || '.mp4'}`, size: 0, tmp: target };
       } else {
-        const n = String(footage.length + 1).padStart(2, '0');
+        const n = String(nextNumber++).padStart(2, '0');
         target = path.join(footageDir, `${n}_${safeName(info.filename, `clip${n}${ext}`)}`);
         entry = { name: info.filename, path: `footage/${path.basename(target)}`, size: 0 };
         footage.push(entry);
       }
+      written.push(target);
 
       const out = fs.createWriteStream(target);
       stream.on('data', (chunk) => {
@@ -111,12 +125,19 @@ export function receiveUpload(req, dir) {
       } catch (err) {
         return fail(new UploadError(`Could not save upload: ${err.message}`, 500));
       }
-      if (!reference) return fail(new UploadError('Please add a reference video.'));
-      if (!footage.length) return fail(new UploadError('Please add at least one raw footage clip.'));
-      if (reference.size === 0 || footage.some((f) => f.size === 0)) {
-        return fail(new UploadError('One of the files is empty.'));
+      if (reference?.size === 0 || footage.some((f) => f.size === 0)) return fail(new UploadError('One of the files is empty.'));
+
+      const result = { reference: existing.reference, footage: [...existing.footage, ...footage] };
+      if (reference) {
+        if (existing.reference) fs.rmSync(path.join(dir, existing.reference.path), { force: true });
+        fs.renameSync(reference.tmp, path.join(dir, reference.path));
+        delete reference.tmp;
+        result.reference = reference;
       }
-      resolve({ reference, footage });
+      if (!partial && !result.reference) return fail(new UploadError('Please add a reference video.'));
+      if (!partial && !result.footage.length) return fail(new UploadError('Please add at least one raw footage clip.'));
+      if (partial && !reference && !footage.length) return fail(new UploadError('No file was received.'));
+      resolve(result);
     });
 
     req.pipe(bb);

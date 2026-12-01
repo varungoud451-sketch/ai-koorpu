@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import { config, WEB_DIST } from './config.js';
-import { createJob, getJob, getLogs, publicJob, jobDir, bus } from './jobs.js';
+import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
 import { startEdit } from './worker.js';
 import { startCleanup } from './cleanup.js';
@@ -37,6 +37,60 @@ app.post('/api/jobs', async (req, res) => {
     if (status === 500) console.error(err);
     if (!res.headersSent) res.status(status).json({ error: err.message || 'Upload failed.' });
   }
+});
+
+// --- Step-by-step upload used by the web app: draft -> add files -> start ---
+
+app.post('/api/drafts', (_req, res) => {
+  const id = crypto.randomUUID();
+  fs.mkdirSync(jobDir(id), { recursive: true });
+  res.status(201).json(publicJob(createJob(id, { reference: null, footage: [] }, 'draft')));
+});
+
+// One or more files ("reference" replaces the current one, "footage" adds clips).
+app.post('/api/drafts/:id/files', withJob, async (req, res) => {
+  const { job } = req;
+  if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
+  try {
+    const files = await receiveUpload(req, jobDir(job.id), { existing: job.files, partial: true });
+    // Re-read: another upload may have finished while this one streamed.
+    const latest = getJob(job.id);
+    const footage = [...latest.files.footage];
+    for (const f of files.footage) if (!footage.some((x) => x.path === f.path)) footage.push(f);
+    const reference = files.reference !== job.files.reference ? files.reference : latest.files.reference;
+    res.json(publicJob(updateJob(job.id, { files: { reference, footage } })));
+  } catch (err) {
+    const status = err instanceof UploadError ? err.status : 500;
+    if (status === 500) console.error(err);
+    if (!res.headersSent) res.status(status).json({ error: err.message || 'Upload failed.' });
+  }
+});
+
+// Remove a file: /api/drafts/:id/files/reference or /api/drafts/:id/files/footage/2 (0-based).
+app.delete('/api/drafts/:id/files/:field{/:index}', withJob, (req, res) => {
+  const { job } = req;
+  if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
+  const files = { reference: job.files.reference, footage: [...job.files.footage] };
+  let removed;
+  if (req.params.field === 'reference') {
+    removed = files.reference;
+    files.reference = null;
+  } else if (req.params.field === 'footage') {
+    [removed] = files.footage.splice(Number(req.params.index), 1);
+  }
+  if (!removed) return res.status(404).json({ error: 'File not found.' });
+  fs.rm(path.join(jobDir(job.id), removed.path), { force: true }, () => {});
+  res.json(publicJob(updateJob(job.id, { files })));
+});
+
+app.post('/api/drafts/:id/start', withJob, (req, res) => {
+  const { job } = req;
+  if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
+  if (!job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
+  if (!job.files.footage.length) return res.status(400).json({ error: 'Please add at least one raw footage clip.' });
+  updateJob(job.id, { status: 'queued' });
+  startEdit(job.id);
+  res.json({ jobId: job.id });
 });
 
 app.get('/api/jobs/:id', withJob, (req, res) => res.json(publicJob(req.job)));

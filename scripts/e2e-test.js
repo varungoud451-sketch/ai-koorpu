@@ -40,7 +40,7 @@ check(r.status === 201 && r.body.jobId, `job created (${r.body.jobId})`);
 const id = r.body.jobId;
 
 const status = await (await fetch(`${BASE}/api/jobs/${id}`)).json();
-check(status.footage.length === 2 && status.reference === 'reference.mp4', `status lists files (${status.status}/${status.stage})`);
+check(status.footage.length === 2 && status.reference?.name === 'reference.mp4', `status lists files (${status.status}/${status.stage})`);
 
 if (process.env.QUICK) {
   console.log(failures ? `\n${failures} failed` : '\nAll quick checks passed');
