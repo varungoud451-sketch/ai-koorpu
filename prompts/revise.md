@@ -29,5 +29,5 @@ Work quickly: aim to finish within about 5 minutes.
 ## Shell rules (other commands are blocked and waste time)
 - Commands: `ffmpeg`, `ffprobe`, `mkdir`, `ls`, `koorpu-build`. Never `cd`. Use relative paths and the Read/Write/Edit tools.
 - No scripts, loops, variables, `$(...)`, pipes, `cat`, `grep`. No internet: URLs are blocked.
-- `drawtext` needs `fontfile='C\:/Windows/Fonts/arialbd.ttf'`.
+- `drawtext` needs `fontfile='{{FONT_FILE}}'`.
 - Only write files inside the current folder. Do not delete the inputs or any `output_v*.mp4` file.

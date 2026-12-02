@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
-import { config, PROMPTS_DIR, ROOT } from './config.js';
+import { config, PROMPTS_DIR, ROOT, ffPath } from './config.js';
+import { recordCompletedEdit } from './users.js';
 import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog, OUTPUT_LENGTHS } from './jobs.js';
 import { prepareMedia } from './media.js';
 import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, writeCredits, configuredSources } from './assets.js';
@@ -40,6 +41,7 @@ export function enqueue(task) {
 function buildPrompt(file, job, extra = {}) {
   let text = fs.readFileSync(path.join(PROMPTS_DIR, file), 'utf8');
   const vars = {
+    FONT_FILE: ffPath(config.fontFile),
     REFERENCE: job.files.reference.path,
     FOOTAGE_LIST: job.files.footage.map((f) => `- ${f.path}`).join('\n'),
     ...extra,
@@ -71,6 +73,8 @@ function childEnv() {
   env.KOORPU_FFMPEG = config.ffmpegPath;
   env.KOORPU_FFPROBE = config.ffprobePath;
   env.KOORPU_NODE = process.execPath.replace(/\\/g, '/');
+  env.KOORPU_FONT_FILE = ffPath(config.fontFile);
+  env.KOORPU_FONTS_DIR = ffPath(config.fontsDir);
   return env;
 }
 
@@ -262,7 +266,9 @@ async function completeIfRendered(jobId, res) {
     fs.copyFileSync(out, path.join(jobDir(jobId), 'output_v1.mp4'));
     addLog(jobId, `✓ Rendered output.mp4 (${duration.toFixed(1)}s)`);
     advanceStage(jobId, 'done');
-    updateJob(jobId, { status: 'done', progress: 100, version: 1, error: null, outputSeconds: Math.round(duration * 10) / 10 });
+    const done = updateJob(jobId, { status: 'done', progress: 100, version: 1, error: null, outputSeconds: Math.round(duration * 10) / 10 });
+    // A free edit is used up only when an edit actually succeeds.
+    if (done?.owner) recordCompletedEdit(done.owner, jobId);
     return true;
   }
   const reason = res.error || 'The AI finished without producing output.mp4.';

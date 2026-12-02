@@ -6,3 +6,4 @@ web/dist/
 .claude-home/
 *.log
 models/
+users.json

@@ -1,0 +1,2 @@
+*.sh text eol=lf
+server/bin/* text eol=lf

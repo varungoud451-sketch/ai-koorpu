@@ -1,0 +1,42 @@
+# Fly.io config for AI Koorpu. One always-on machine (edits take minutes) with a persistent volume at /data.
+app = "ai-koorpu"
+primary_region = "bom" # Mumbai
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  HOST = "0.0.0.0"
+  DATA_DIR = "/data"
+  PUBLIC_URL = "https://ai-koorpu.fly.dev"
+  FREE_EDITS = "3"
+  JOB_TTL_HOURS = "2"
+  JOB_TIMEOUT_MIN = "20"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Never stop the machine mid-edit; keep one running.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "40s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+# Uploads, outputs, users and Claude's state survive restarts and deploys.
+[[mounts]]
+  source = "koorpu_data"
+  destination = "/data"
+  initial_size = "10gb"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 2
+  memory = "2gb"

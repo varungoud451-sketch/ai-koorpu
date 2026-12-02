@@ -2,6 +2,7 @@
 // word-level transcripts (ffmpeg's whisper filter) and silence maps for the reference and every clip.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { config } from './config.js';
 
@@ -47,8 +48,19 @@ async function detectSilences(input, cwd) {
 const round = (n) => Math.round(n * 100) / 100;
 
 /** Word list [{ s, e, w }] in seconds, or null when no speech model is available. */
+// Does this ffmpeg have the built-in whisper filter? (Gyan "full" builds do; most Linux builds don't.)
+let ffmpegHasWhisper = null;
+async function hasWhisperFilter() {
+  if (ffmpegHasWhisper === null) {
+    const out = await new Promise((resolve) => execFile('ffmpeg', ['-hide_banner', '-filters'], { windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (_e, so) => resolve(String(so || ''))));
+    ffmpegHasWhisper = /\swhisper\s/.test(out);
+  }
+  return ffmpegHasWhisper;
+}
+
 async function transcribe(input, cwd, outBase) {
   if (!config.whisperModel) return null;
+  if (!(await hasWhisperFilter())) return config.whisperCli ? transcribeWithCli(input, cwd, outBase) : null;
   const rel = path.relative(cwd, config.whisperModel).replace(/\\/g, '/'); // relative path: no drive-letter colon to escape
   const dest = `${outBase}.raw.jsonl`;
   const filter = `aresample=16000,whisper=model=${rel}:language=${config.whisperLanguage}:queue=20:use_gpu=false:destination=${dest}:format=json:max_len=1`;
@@ -71,6 +83,32 @@ async function transcribe(input, cwd, outBase) {
   }
   fs.rmSync(file, { force: true });
   return { words, language };
+}
+
+/** Same output using whisper.cpp's whisper-cli (used on Linux servers whose ffmpeg lacks the filter). */
+async function transcribeWithCli(input, cwd, outBase) {
+  const wav = path.join(cwd, `${outBase}.16k.wav`);
+  const res = await run(['-hide_banner', '-v', 'error', '-y', '-i', input, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], cwd);
+  if (!res.ok) return null;
+  const outNoExt = path.join(cwd, `${outBase}.cli`);
+  const ok = await new Promise((resolve) => {
+    execFile(config.whisperCli, ['-m', config.whisperModel, '-f', wav, '-l', config.whisperLanguage, '-ml', '1', '-sow', '-oj', '-of', outNoExt, '-np', '-t', String(Math.max(1, Math.min(8, os.cpus().length)))],
+      { cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 20 * 60 * 1000 }, (err) => resolve(!err));
+  });
+  fs.rmSync(wav, { force: true });
+  const file = `${outNoExt}.json`;
+  if (!ok || !fs.existsSync(file)) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const words = (j.transcription || [])
+      .map((t) => ({ s: round((t.offsets?.from ?? 0) / 1000), e: round((t.offsets?.to ?? 0) / 1000), w: String(t.text || '').trim() }))
+      .filter((x) => x.w && !/^\[.*\]$/.test(x.w));
+    return { words, language: j.result?.language || null };
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 }
 
 /** Readable lines like "[12.30-15.80] text", split where speech pauses. */

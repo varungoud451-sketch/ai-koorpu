@@ -1,0 +1,14 @@
+# Never ship local secrets, sign-ins, user data or big test media in the image.
+.env
+.env.*
+!.env.example
+.claude-home
+.claude
+.git
+node_modules
+jobs
+samples
+models
+web/dist
+*.log
+users.json

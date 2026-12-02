@@ -23,6 +23,9 @@ const readJson = (f, fallback) => {
 };
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r3 = (n) => Math.round(n * 1000) / 1000;
+// Fonts come from the server (Windows fonts locally, Liberation/DejaVu on Linux). Already ffmpeg-escaped.
+const FONT_FILE = process.env.KOORPU_FONT_FILE || 'C\\:/Windows/Fonts/arialbd.ttf';
+const FONTS_DIR = process.env.KOORPU_FONTS_DIR || 'C\\:/Windows/Fonts';
 const safeFilter = (f) => {
   const s = String(f || '').trim();
   if (/:\/\/|\bmovie\b|\bamovie\b|\bsendcmd\b|\bzmq\b/i.test(s)) die(`filter not allowed: ${s}`);
@@ -138,7 +141,7 @@ broll.forEach((br, n) => {
     idx = inputFor(`color=c=${bg}:s=${W}x${H}:r=${FPS}:d=${r3(dur + 0.5)}`, ['-f', 'lavfi']);
     // Shrink long labels so they always fit inside the frame (Arial Bold averages ~0.6 em per character).
     const fontsize = Math.round(Math.min(W / 9, (W * 0.84) / Math.max(1, text.length * 0.62)));
-    chain = `drawtext=fontfile='C\\:/Windows/Fonts/arialbd.ttf':text='${text}':fontsize=${fontsize}:fontcolor=white:x=(w-tw)/2:y=(h-th)/2`;
+    chain = `drawtext=fontfile='${FONT_FILE}':text='${text}':fontsize=${fontsize}:fontcolor=white:x=(w-tw)/2:y=(h-th)/2`;
   } else {
     return;
   }
@@ -156,7 +159,7 @@ let captionCount = 0;
 if (cap.enabled !== false) {
   captionCount = writeCaptions();
   if (captionCount) {
-    lines.push(`[${vlast}]subtitles=filename=captions.ass:fontsdir='C\\:/Windows/Fonts'[vcap]`);
+    lines.push(`[${vlast}]subtitles=filename=captions.ass:fontsdir='${FONTS_DIR}'[vcap]`);
     vlast = 'vcap';
   }
 }

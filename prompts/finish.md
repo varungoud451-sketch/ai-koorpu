@@ -17,6 +17,6 @@ The user has answered the asset request. The server has placed the approved file
    `output.mp4` with ffprobe and look at a few frames, including at least one asset shot.
 
 Same shell rules as before: only `ffmpeg`, `ffprobe`, `mkdir`, `ls`, `koorpu-build`; never `cd`; no pipes or scripts;
-`drawtext` needs `fontfile='C\:/Windows/Fonts/arialbd.ttf'`.
+`drawtext` needs `fontfile='{{FONT_FILE}}'`.
 
 End with two short lines: the final length, and which assets were used where.

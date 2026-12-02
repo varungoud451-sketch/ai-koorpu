@@ -34,11 +34,12 @@ bus.setMaxListeners(0);
 export const jobDir = (id) => path.join(JOBS_DIR, id);
 const jobFile = (id) => path.join(jobDir(id), 'job.json');
 
-export function createJob(id, files, status = 'queued', options = {}) {
+export function createJob(id, files, status = 'queued', options = {}, owner = null) {
   const now = Date.now();
   const job = {
     id,
     status, // draft (still uploading) | queued | running | awaiting_approval | done | error
+    owner, // user id that may see and change this job
     options: normaliseOptions(options),
     assetRequests: [],
     assets: [],

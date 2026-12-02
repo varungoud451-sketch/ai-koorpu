@@ -7,10 +7,19 @@ async function request(method, url, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
+  // Long requests (chat revisions) always answer 200 and report problems as { error }.
+  if (!res.ok || data.error) {
+    const err = new Error(data.error || `Request failed (${res.status}).`);
+    err.status = res.status;
+    err.code = data.code;
+    if (res.status === 401) window.dispatchEvent(new Event('koorpu:signed-out'));
+    throw err;
+  }
   return data;
 }
 
+export const getMe = () => request('GET', '/api/me');
+export const signOut = () => request('POST', '/auth/logout');
 export const createDraft = () => request('POST', '/api/drafts');
 export const startJob = (id, options = {}) => request('POST', `/api/drafts/${id}/start`, options);
 export const answerAssets = (id, approve, selections = {}) => request('POST', `/api/jobs/${id}/assets`, { approve, selections });

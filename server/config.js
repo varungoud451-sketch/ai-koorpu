@@ -1,34 +1,59 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const JOBS_DIR = path.join(ROOT, 'jobs');
+// Everything that must survive restarts (jobs, users, Claude's state) lives under DATA_DIR.
+// In production this is a persistent volume (e.g. /data); locally it defaults to the project folder.
+export const DATA_DIR = path.resolve(process.env.DATA_DIR || ROOT);
+export const JOBS_DIR = path.join(DATA_DIR, 'jobs');
 export const PROMPTS_DIR = path.join(ROOT, 'prompts');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
 
 const MB = 1024 * 1024;
+const isWin = process.platform === 'win32';
+export const isProduction = process.env.NODE_ENV === 'production';
 
 export const config = {
   port: Number(process.env.PORT) || 3000,
+  host: process.env.HOST || '0.0.0.0',
+  // Public address of the site, used for the Google login redirect (e.g. https://ai-koorpu.fly.dev).
+  publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
   referenceMaxBytes: 200 * MB,
   footageMaxBytes: 1024 * MB,
   jobTimeoutMs: (Number(process.env.JOB_TIMEOUT_MIN) || 15) * 60 * 1000,
   jobTtlMs: (Number(process.env.JOB_TTL_HOURS) || 2) * 60 * 60 * 1000,
   maxRevisions: 5,
+  // Free edits per signed-in user (counted on the server).
+  freeEdits: Number.isFinite(Number(process.env.FREE_EDITS)) && process.env.FREE_EDITS !== '' ? Number(process.env.FREE_EDITS) : 3,
+  // Google login. When GOOGLE_CLIENT_ID is empty (local use), login is off and everything runs as one local user.
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID || '',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  },
+  sessionSecret: process.env.SESSION_SECRET || '',
   claudeModel: process.env.CLAUDE_MODEL || '',
   claudeBin: process.env.CLAUDE_BIN || findClaudeBin(),
-  // Claude Code's sign-in lives in ./.claude-home so it travels with the project (see README).
-  claudeConfigDir: process.env.CLAUDE_HOME || path.join(ROOT, '.claude-home'),
+  // Claude Code's state (and, locally, its sign-in) lives under DATA_DIR/.claude-home.
+  claudeConfigDir: process.env.CLAUDE_HOME || path.join(DATA_DIR, '.claude-home'),
   gitBash: findGitBash(),
   // Local speech-to-text (ffmpeg whisper filter). Empty when the model file is missing.
   whisperModel: findFile(process.env.WHISPER_MODEL || path.join(ROOT, 'models', 'ggml-base.bin')),
   whisperLanguage: process.env.WHISPER_LANGUAGE || 'auto',
+  // whisper.cpp command-line tool, used when ffmpeg has no whisper filter (the Linux Docker image).
+  whisperCli: process.env.WHISPER_CLI || (!isWin && fs.existsSync('/usr/local/bin/whisper-cli') ? '/usr/local/bin/whisper-cli' : ''),
   // Real ffmpeg/ffprobe for the network guard in server/bin (forward slashes for Git Bash).
   ffmpegPath: findOnPath('ffmpeg'),
   ffprobePath: findOnPath('ffprobe'),
+  // Fonts for captions/cards: Windows fonts locally, Liberation/DejaVu on Linux servers.
+  fontFile: process.env.FONT_FILE || (isWin ? 'C:/Windows/Fonts/arialbd.ttf' : firstExisting([
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+  ])),
+  fontsDir: process.env.FONTS_DIR || (isWin ? 'C:/Windows/Fonts' : '/usr/share/fonts'),
   approvalTimeoutMs: 10 * 60 * 1000,
   // Stock sources the server may search when the user approves internet assets.
   assetKeys: {
@@ -38,36 +63,60 @@ export const config = {
   },
 };
 
+export const authEnabled = Boolean(config.google.clientId && config.google.clientSecret);
+
+if (!config.sessionSecret) {
+  if (isProduction && authEnabled) {
+    console.error('SESSION_SECRET is required in production. Set it to a long random string.');
+    process.exit(1);
+  }
+  config.sessionSecret = crypto.randomBytes(32).toString('hex'); // local only: sessions reset on restart
+}
+
+/** ffmpeg filter-safe path: forward slashes and an escaped drive colon (C\:/...). */
+export const ffPath = (p) => String(p).replace(/\\/g, '/').replace(/^([A-Za-z]):/, '$1\\:');
+
+function firstExisting(list) {
+  return list.find((p) => fs.existsSync(p)) || list[0];
+}
+
 function findFile(p) {
   return p && fs.existsSync(p) ? path.resolve(p) : '';
 }
 
 function findOnPath(name) {
   try {
-    const cmd = process.platform === 'win32' ? 'where' : 'which';
-    const found = execFileSync(cmd, [name], { encoding: 'utf8' }).split(/\r?\n/).find((l) => l.trim().toLowerCase().endsWith(process.platform === 'win32' ? '.exe' : name));
+    const cmd = isWin ? 'where' : 'which';
+    const found = execFileSync(cmd, [name], { encoding: 'utf8' }).split(/\r?\n/).find((l) => l.trim().toLowerCase().endsWith(isWin ? '.exe' : name));
     return found ? found.trim().replace(/\\/g, '/') : name;
   } catch {
     return name;
   }
 }
 
-// Prefer the native claude binary from the project's own node_modules so we can spawn it without a shell.
+// The native claude binary from the project's own node_modules (no shell needed to spawn it).
 function findClaudeBin() {
-  const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
-  const local = path.join(ROOT, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', exe);
-  if (fs.existsSync(local)) return local;
-  if (process.platform !== 'win32') return 'claude';
-  const candidates = [
-    path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),
-    path.join(process.env.USERPROFILE || '', '.local', 'bin', 'claude.exe'),
-  ];
-  return candidates.find((p) => fs.existsSync(p)) || 'claude';
+  const mods = path.join(ROOT, 'node_modules', '@anthropic-ai');
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+  const candidates = isWin
+    ? [path.join(mods, 'claude-code', 'bin', 'claude.exe'), path.join(mods, `claude-code-win32-${arch}`, 'claude.exe')]
+    : [
+        path.join(mods, `claude-code-${process.platform}-${arch}`, 'claude'),
+        path.join(mods, `claude-code-${process.platform}-${arch}-musl`, 'claude'),
+        path.join(mods, 'claude-code', 'bin', 'claude.exe'),
+      ];
+  if (isWin) {
+    candidates.push(
+      path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),
+      path.join(process.env.USERPROFILE || '', '.local', 'bin', 'claude.exe'),
+    );
+  }
+  return candidates.find((p) => fs.existsSync(p) && fs.statSync(p).size > 1024 * 1024) || 'claude';
 }
 
 // Claude Code on Windows runs its Bash tool through Git Bash.
 function findGitBash() {
-  if (process.platform !== 'win32') return '';
+  if (!isWin) return '';
   const candidates = [
     'C:\\Program Files\\Git\\bin\\bash.exe',
     path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Git', 'bin', 'bash.exe'),

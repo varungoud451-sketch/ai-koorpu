@@ -2,39 +2,53 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
-import { config, WEB_DIST } from './config.js';
+import { config, WEB_DIST, authEnabled, isProduction } from './config.js';
 import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normaliseOptions } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
 import { startEdit, startRevision, answerApproval } from './worker.js';
 import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
+import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes } from './auth.js';
+import { recordStartedJob } from './users.js';
 
 const app = express();
+app.set('trust proxy', true); // behind the host's HTTPS proxy
+app.disable('x-powered-by');
 app.use(express.json({ limit: '100kb' }));
+app.use(attachUser);
+app.use(sameOriginOnly);
 
-// Look up the job for any /api/jobs/:id route.
+// Liveness checks for the host.
+app.get('/health', (_req, res) => res.status(200).type('text').send('OK'));
+app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+authRoutes(app);
+
+// Everything below under /api needs a signed-in user (or the local user when login is off).
+app.use('/api', (req, res, next) => (req.path === '/config' ? next() : requireUser(req, res, next)));
+
+// Look up the job for any /api/jobs/:id route. Only its owner may see or change it.
 function withJob(req, res, next) {
   const job = getJob(req.params.id);
-  if (!job) return res.status(404).json({ error: 'Job not found. It may have expired.' });
+  if (!job || (job.owner ? job.owner !== req.user.id : authEnabled)) return res.status(404).json({ error: 'Job not found. It may have expired.' });
   req.job = job;
   next();
 }
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
-
 // What the upload screen needs to know about this server.
 app.get('/api/config', (_req, res) => {
-  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel) });
+  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel), authEnabled, freeEdits: config.freeEdits });
 });
 
 // Upload reference + footage, then queue the edit. Optional fields: outputLength, allowInternet.
-app.post('/api/jobs', async (req, res) => {
+app.post('/api/jobs', requireQuota, async (req, res) => {
   const id = crypto.randomUUID();
   const dir = jobDir(id);
   fs.mkdirSync(dir, { recursive: true });
   try {
     const { fields, ...files } = await receiveUpload(req, dir);
-    createJob(id, files, 'queued', fields);
+    createJob(id, files, 'queued', fields, req.user.id);
+    recordStartedJob(req.user.id, id);
     startEdit(id);
     res.status(201).json({ jobId: id });
   } catch (err) {
@@ -47,10 +61,10 @@ app.post('/api/jobs', async (req, res) => {
 
 // --- Step-by-step upload used by the web app: draft -> add files -> start ---
 
-app.post('/api/drafts', (_req, res) => {
+app.post('/api/drafts', requireQuota, (req, res) => {
   const id = crypto.randomUUID();
   fs.mkdirSync(jobDir(id), { recursive: true });
-  res.status(201).json(publicJob(createJob(id, { reference: null, footage: [] }, 'draft')));
+  res.status(201).json(publicJob(createJob(id, { reference: null, footage: [] }, 'draft', {}, req.user.id)));
 });
 
 // One or more files ("reference" replaces the current one, "footage" adds clips).
@@ -93,12 +107,13 @@ app.delete('/api/drafts/:id/files/:field{/:index}', withJob, (req, res) => {
   res.json(publicJob(updateJob(job.id, { files })));
 });
 
-app.post('/api/drafts/:id/start', withJob, (req, res) => {
+app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   const { job } = req;
   if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
   if (!job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
   if (!job.files.footage.length) return res.status(400).json({ error: 'Please add at least one raw footage clip.' });
   updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}) });
+  recordStartedJob(req.user.id, job.id);
   startEdit(job.id);
   res.json({ jobId: job.id });
 });
@@ -170,11 +185,19 @@ app.post('/api/jobs/:id/chat', withJob, async (req, res) => {
   if (job.revisions >= config.maxRevisions) {
     return res.status(429).json({ error: `You’ve used all ${config.maxRevisions} revisions for this edit. Start a new edit to keep going.` });
   }
+  // A revision takes minutes. Send a byte every 20 s so hosting proxies don't close the idle connection;
+  // leading whitespace is valid JSON, and errors are reported in the body ({ error }).
   req.setTimeout(0);
+  res.status(200).type('application/json');
+  res.flushHeaders();
+  const beat = setInterval(() => res.write(' '), 20000);
   try {
-    res.json(await startRevision(job.id, message));
+    const result = await startRevision(job.id, message);
+    res.end(JSON.stringify(result));
   } catch (err) {
-    res.status(500).json({ error: `Sorry, that change didn’t work: ${err.message}` });
+    res.end(JSON.stringify({ error: `Sorry, that change didn’t work: ${err.message}` }));
+  } finally {
+    clearInterval(beat);
   }
 });
 
@@ -207,8 +230,13 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Something went wrong on the server.' });
 });
 
-app.listen(config.port, () => {
-  console.log(`AI Koorpu running at http://localhost:${config.port}`);
+const server = app.listen(config.port, config.host, () => {
+  console.log(`AI Koorpu running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
   console.log(`Claude Code: ${config.claudeBin}`);
+  console.log(`Google login: ${authEnabled ? `on (redirect ${config.publicUrl || '<request origin>'}/auth/google/callback)` : 'off (local single-user mode)'}`);
+  if (isProduction && !authEnabled) console.warn('WARNING: production without Google login. Anyone with the URL can run edits.');
   startCleanup();
 });
+// Long uploads (up to 1.2 GB) and long-running requests: no Node-side request timeout.
+server.requestTimeout = 0;
+server.headersTimeout = 120000;

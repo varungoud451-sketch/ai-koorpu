@@ -8,7 +8,8 @@ import ChatDock from './components/ChatDock.jsx';
 import { HowItWorks, Footer } from './components/Sections.jsx';
 import { useUploads } from './lib/useUploads.js';
 import { useJob } from './lib/useJob.js';
-import { getConfig, sendChat, startJob } from './lib/api.js';
+import { getConfig, getMe, sendChat, startJob } from './lib/api.js';
+import { SignInCard, OutOfEditsCard } from './components/SignIn.jsx';
 
 const JOB_KEY = 'koorpu:job';
 const chatKey = (id) => `koorpu:chat:${id}`;
@@ -26,9 +27,15 @@ export default function App() {
   const [unread, setUnread] = useState(false);
   const [options, setOptions] = useState({ outputLength: 'footage', allowInternet: false });
   const [sources, setSources] = useState(null);
+  const [me, setMe] = useState(null);
+  const refreshMe = useCallback(() => getMe().then(setMe).catch(() => setMe(null)), []);
 
   useEffect(() => {
     getConfig().then((c) => setSources(c.assetSources || [])).catch(() => setSources(null));
+    refreshMe();
+    const onSignedOut = () => refreshMe();
+    window.addEventListener('koorpu:signed-out', onSignedOut);
+    return () => window.removeEventListener('koorpu:signed-out', onSignedOut);
   }, []);
 
   // Remember the job (and its chat) so a page refresh doesn't lose it.
@@ -90,6 +97,12 @@ export default function App() {
   };
 
   const hasResult = job?.version >= 1;
+  // Refresh the free-edit count when an edit finishes.
+  useEffect(() => {
+    if (hasResult) refreshMe();
+  }, [hasResult, refreshMe]);
+  const needsSignIn = me?.authEnabled && !me.user;
+  const outOfEdits = me?.quota?.limited && me.quota.left <= 0;
   const working = job && ['running', 'queued', 'awaiting_approval'].includes(job.status);
   const revising = hasResult && (working || chatBusy);
   const revisionsLeft = hasResult ? Math.max(0, 5 - (job.revisions || 0)) : null;
@@ -107,7 +120,7 @@ export default function App() {
       <a href="#start" className="sr-only z-50 focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:rounded-[10px] focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
         Skip to upload
       </a>
-      <Nav />
+      <Nav me={me} />
       <main>
         <Hero />
 
@@ -118,9 +131,17 @@ export default function App() {
               <h2 id="start-title" className="mt-3 font-display text-[32px] leading-[1.1] font-bold tracking-[-0.035em] text-balance text-ink sm:text-[40px]">
                 {heading.title}
               </h2>
+              {me?.user && me.quota?.limited && !jobId && (
+                <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-[13px] text-muted">
+                  <span className={`size-1.5 rounded-full ${me.quota.left ? 'bg-success' : 'bg-danger'}`} aria-hidden="true" />
+                  {me.quota.left} of {me.quota.limit} free edits left
+                </p>
+              )}
             </div>
 
-            {!jobId && (
+            {!jobId && needsSignIn && <SignInCard freeEdits={me.quota?.limit ?? 3} />}
+            {!jobId && !needsSignIn && outOfEdits && <OutOfEditsCard limit={me.quota.limit} />}
+            {!jobId && !needsSignIn && !outOfEdits && (
               <UploadArea
                 uploads={uploads}
                 onStart={start}
