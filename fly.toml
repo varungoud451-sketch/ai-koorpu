@@ -1,6 +1,6 @@
 # Fly.io config for AI Koorpu. One always-on machine (edits take minutes) with a persistent volume at /data.
 app = "ai-koorpu"
-primary_region = "bom" # Mumbai
+primary_region = "sin" # Singapore (closest to India)
 
 [build]
   dockerfile = "Dockerfile"

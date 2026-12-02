@@ -24,6 +24,12 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 authRoutes(app);
 
+// In production, never run open to the public: without Google login configured, uploads and edits are refused.
+if (isProduction && !authEnabled) {
+  app.use('/api', (req, res, next) =>
+    req.path === '/config' ? next() : res.status(503).json({ error: 'Sign-in is not set up on this server yet. Please try again later.' }));
+}
+
 // Everything below under /api needs a signed-in user (or the local user when login is off).
 app.use('/api', (req, res, next) => (req.path === '/config' ? next() : requireUser(req, res, next)));
 
