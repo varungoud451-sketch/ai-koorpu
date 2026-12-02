@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Plus, Loader2, MessageCircle } from 'lucide-react';
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
-import { downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
+import { creditsUrl, downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
 
 function Player({ tone, label, meta, src, busy, busyText }) {
   return (
@@ -106,18 +106,27 @@ export default function Result({ job, revising, onRestart, onOpenChat }) {
 
       {job.assets?.length > 0 && (
         <div className="mt-8 rounded-[14px] bg-canvas px-5 py-4">
-          <h3 className="text-[13px] font-semibold text-ink">Assets used</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-ink">Assets used</h3>
+            <a href={creditsUrl(job.id)} download className="text-[12px] font-medium text-blue underline-offset-4 hover:underline">
+              Download credits.txt
+            </a>
+          </div>
           <ul className="mt-2 space-y-1.5">
             {job.assets.map((a) => (
               <li key={a.id} className="text-[13px] leading-relaxed text-muted">
-                {a.type === 'video' ? 'Video' : 'Photo'} “{a.query}” by {a.creator} on{' '}
-                <a href={a.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-blue underline-offset-4 hover:underline">
-                  {a.source}
-                </a>{' '}
+                {a.type === 'video' ? 'Video' : 'Image'} “{a.title || a.query}” by {a.creator}, via{' '}
+                {a.sourceUrl ? (
+                  <a href={a.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-blue underline-offset-4 hover:underline">{a.provider}</a>
+                ) : (
+                  a.provider
+                )}{' '}
                 ·{' '}
-                <a href={a.licenseUrl} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">
-                  {a.license}
-                </a>
+                {a.licenseUrl ? (
+                  <a href={a.licenseUrl} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{a.license}</a>
+                ) : (
+                  a.license
+                )}
               </li>
             ))}
           </ul>

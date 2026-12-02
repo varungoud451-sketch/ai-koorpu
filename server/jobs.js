@@ -10,7 +10,7 @@ export const STAGES = [
   { key: 'analysing_reference', label: 'Analysing reference', progress: 12 },
   { key: 'reading_footage', label: 'Reading footage', progress: 30 },
   { key: 'planning', label: 'Planning edit', progress: 48 },
-  { key: 'fetching_assets', label: 'Fetching assets', progress: 62 },
+  { key: 'fetching_assets', label: 'Finding assets', progress: 62 },
   { key: 'rendering', label: 'Rendering', progress: 70 },
   { key: 'done', label: 'Done', progress: 100 },
 ];
@@ -132,11 +132,20 @@ export function publicJob(job) {
     options: job.options || normaliseOptions(),
     // Shown on the approval card while the job waits for the user.
     assetRequests: status === 'awaiting_approval' ? job.assetRequests || [] : [],
+    // Up to 3 candidates per request (thumbnails are served locally from /thumbs; no download URLs exposed).
+    assetOptions: status === 'awaiting_approval'
+      ? (job.assetOptions || []).map(({ request, candidates }) => ({
+          request,
+          candidates: candidates.map(({ title, thumb, provider, creator, license, license_url, source_url, type }) => ({
+            title, thumb, provider, creator, license, license_url, source_url, type,
+          })),
+        }))
+      : [],
     approvalDeadline: status === 'awaiting_approval' ? job.approvalDeadline || null : null,
     assetSources: job.assetSources || [],
     // Credits for the result screen.
-    assets: (job.assets || []).map(({ id, type, query, source, sourceUrl, creator, license, licenseUrl }) => ({
-      id, type, query, source, sourceUrl, creator, license, licenseUrl,
+    assets: (job.assets || []).map(({ id, type, query, title, provider, source_url, creator, license, license_url }) => ({
+      id, type, query, title, provider, sourceUrl: source_url, creator, license, licenseUrl: license_url,
     })),
   };
 }

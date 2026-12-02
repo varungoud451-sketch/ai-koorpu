@@ -179,9 +179,9 @@ export default function Progress({ job, logs, onRestart, connectionError }) {
         </p>
       </div>
 
-      {waiting && job.assetRequests?.length > 0 && (
+      {waiting && job.assetOptions?.length > 0 && (
         <div className="mt-8">
-          <ApprovalCard job={job} />
+          <ApprovalCard key={job.approvalDeadline} job={job} />
         </div>
       )}
 

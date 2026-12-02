@@ -82,18 +82,16 @@ export default function EditOptions({ options, onChange, sources }) {
           <div>
             <div className="flex items-center gap-2">
               <Globe size={16} strokeWidth={1.75} className="text-muted" aria-hidden="true" />
-              <h3 id={netId} className="text-[15px] font-semibold text-ink">Let AI Koorpu add B-roll and images from the internet</h3>
+              <h3 id={netId} className="text-[15px] font-semibold text-ink">Let AI Koorpu find photos and videos online</h3>
             </div>
             <p id={netDesc} className="mt-2 text-[13px] leading-relaxed text-muted">
-              You’ll see the list and approve it first. Only free-to-use stock (Pexels, Pixabay, Unsplash) is searched.
+              You pick from real thumbnails before anything is downloaded. Only openly licensed media (public domain, CC0, CC BY, CC BY-SA) is used, with credits.
             </p>
           </div>
           <Toggle checked={options.allowInternet} onChange={(v) => onChange({ ...options, allowInternet: v })} labelledBy={netId} describedBy={netDesc} />
         </div>
-        {options.allowInternet && sources && !sources.length && (
-          <p className="mt-3 animate-fade-in rounded-[10px] bg-canvas px-3 py-2 text-[12px] leading-relaxed text-muted">
-            No stock sources are set up on this server yet, so nothing will be downloaded. Add a Pexels, Pixabay or Unsplash key in <code className="font-mono">.env</code>.
-          </p>
+        {options.allowInternet && sources?.length > 0 && (
+          <p className="mt-3 animate-fade-in text-[12px] leading-relaxed text-muted">Searches: {sources.join(', ')}.</p>
         )}
       </div>
     </Card>

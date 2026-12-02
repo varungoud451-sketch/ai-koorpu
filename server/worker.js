@@ -5,7 +5,8 @@ import { spawn, execFile } from 'node:child_process';
 import { config, PROMPTS_DIR, ROOT } from './config.js';
 import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog, OUTPUT_LENGTHS } from './jobs.js';
 import { prepareMedia } from './media.js';
-import { fetchAssets, sanitizeRequests, writeManifest, configuredSources } from './assets.js';
+import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, writeCredits, configuredSources } from './assets.js';
+import { fallbackGraphic } from './graphics.js';
 
 // Only what the edit needs: ffmpeg/ffprobe (network-guarded, see server/bin), the local plan builder,
 // a few harmless shell helpers, and file tools in the job folder. No web tools, no curl.
@@ -313,11 +314,23 @@ export function startEdit(jobId) {
       }
       if (!requests.length) {
         addLog(jobId, '▸ No internet assets requested; finishing with your footage.');
-        return finishEdit(jobId, [], { inQueue: true });
+        return finishEdit(jobId, { manifest: [], fallbacks: [] }, { inQueue: true });
       }
+      // Search now (server side) so the user can choose between real thumbnails. Nothing full-size is downloaded yet.
+      advanceStage(jobId, 'fetching_assets');
+      addLog(jobId, `▸ ${requests.length} asset${requests.length === 1 ? '' : 's'} requested. Searching ${configuredSources().join(', ')}…`);
+      const options = await searchRequests(dir, requests, {
+        log: (l) => {
+          addLog(jobId, l);
+          bumpProgress(jobId, STAGE_CEILING.fetching_assets);
+        },
+      }).catch((err) => {
+        addLog(jobId, `  ! search failed: ${err.message}`);
+        return requests.map((request) => ({ request, candidates: [] }));
+      });
       const deadline = Date.now() + config.approvalTimeoutMs;
-      addLog(jobId, `▸ ${requests.length} asset${requests.length === 1 ? '' : 's'} proposed. Waiting for your approval…`);
-      updateJob(jobId, { status: 'awaiting_approval', assetRequests: requests, approvalDeadline: deadline });
+      addLog(jobId, '▸ Waiting for your approval…');
+      updateJob(jobId, { status: 'awaiting_approval', assetRequests: requests, assetOptions: options, approvalDeadline: deadline });
       approvalTimers.set(jobId, setTimeout(() => {
         addLog(jobId, '▸ No answer within 10 minutes; editing without internet assets.');
         answerApproval(jobId, false);
@@ -329,61 +342,64 @@ export function startEdit(jobId) {
   });
 }
 
-/** The user's answer on the approval card (or the timeout). Returns false if the job isn't waiting. */
-export function answerApproval(jobId, approve) {
+/**
+ * The user's answer on the approval card (or the 10-minute timeout).
+ * selections: { [requestId]: { candidate: n } | { url } | 'skip' }. Returns false if the job isn't waiting.
+ */
+export function answerApproval(jobId, approve, selections = {}) {
   const job = getJob(jobId);
   if (!job || job.status !== 'awaiting_approval') return false;
   clearTimeout(approvalTimers.get(jobId));
   approvalTimers.delete(jobId);
-  const requests = job.assetRequests || [];
+  const options = job.assetOptions || (job.assetRequests || []).map((request) => ({ request, candidates: [] }));
   updateJob(jobId, { status: 'queued', approvalDeadline: null });
   enqueue(async () => {
-    let manifest = [];
+    const dir = jobDir(jobId);
+    let result;
     if (approve) {
       updateJob(jobId, { status: 'running' });
-      advanceStage(jobId, 'fetching_assets');
-      addLog(jobId, `▸ Approved. Searching free stock sources: ${configuredSources().join(', ') || 'none configured'}…`);
-      manifest = await fetchAssets(jobDir(jobId), requests, {
-        orientation: orientationOf(jobId),
+      const chosen = Object.values(selections).filter((s) => s && s !== 'skip').length;
+      addLog(jobId, `▸ Approved. Downloading ${chosen} chosen asset${chosen === 1 ? '' : 's'}…`);
+      result = await downloadSelections(dir, options, selections, {
         log: (l) => {
           addLog(jobId, l);
           bumpProgress(jobId, STAGE_CEILING.fetching_assets);
         },
       }).catch((err) => {
-        addLog(jobId, `  ! asset fetch failed: ${err.message}`);
-        return [];
+        addLog(jobId, `  ! downloads failed: ${err.message}`);
+        return null;
       });
-      addLog(jobId, manifest.length ? `▸ ${manifest.length} asset${manifest.length === 1 ? '' : 's'} downloaded.` : '▸ No assets found; editing with your footage only.');
     } else {
-      addLog(jobId, '▸ Skipped internet assets; editing with your footage only.');
+      addLog(jobId, '▸ Skipped internet assets; using generated graphics for those moments.');
     }
-    await finishEdit(jobId, manifest, { inQueue: true });
+    if (!result) {
+      writeManifest(dir, []);
+      writeCredits(dir, []);
+      result = { manifest: [], fallbacks: options.map(({ request }, i) => ({ id: request.id, start_time: request.start_time, duration: request.duration, source: fallbackGraphic(request, i) })) };
+    }
+    await finishEdit(jobId, result, { inQueue: true });
   });
   return true;
 }
 
-function orientationOf(jobId) {
-  try {
-    const p = JSON.parse(fs.readFileSync(path.join(jobDir(jobId), 'plan.json'), 'utf8'));
-    const w = Number(p.width ?? p.style?.width) || 1080;
-    const h = Number(p.height ?? p.style?.height) || 1920;
-    return h > w ? 'portrait' : w > h ? 'landscape' : 'square';
-  } catch {
-    return 'portrait';
-  }
-}
-
 /** Step 2 (internet mode): use the approved assets, then render. Never fails because of assets. */
-async function finishEdit(jobId, manifest, { inQueue } = {}) {
+async function finishEdit(jobId, { manifest, fallbacks }, { inQueue } = {}) {
   const run = async () => {
     const job = getJob(jobId);
     const dir = jobDir(jobId);
     writeManifest(dir, manifest);
-    updateJob(jobId, { status: 'running', assets: manifest, assetRequests: [] });
+    if (!fs.existsSync(path.join(dir, 'credits.txt'))) writeCredits(dir, manifest);
+    updateJob(jobId, { status: 'running', assets: manifest, assetRequests: [], assetOptions: null });
     advanceStage(jobId, 'rendering');
-    const summary = manifest.length
-      ? `${manifest.length} approved asset(s) are available:\n${manifest.map((m) => `- ${m.id} (${m.type}): ${m.file}, for "${m.purpose || m.query}" at ~${m.start_time}s`).join('\n')}`
-      : 'No assets are available (the user skipped, or nothing was found). Edit with the footage only.';
+    const parts = [];
+    parts.push(manifest.length
+      ? `${manifest.length} approved asset(s) are available (use ONLY these files):\n${manifest.map((m) => `- ${m.id} (${m.type}): ${m.file}, for "${m.purpose || m.query}" at ~${m.start_time}s for ${m.duration}s`).join('\n')}`
+      : 'No downloaded assets are available (the user skipped, or nothing usable was found).');
+    if (fallbacks.length) {
+      parts.push(`These requested slots have no file. Fill each with this generated graphic as a broll "card" source (keep the timing):\n${fallbacks
+        .map((f) => `- ${f.id} at ~${f.start_time}s for ${f.duration}s: ${JSON.stringify(f.source)}`).join('\n')}`);
+    }
+    const summary = parts.join('\n\n');
     const prompt = buildPrompt('finish.md', job, { ASSET_SUMMARY: summary });
     let res = await runClaude(jobId, prompt, { resume: job.sessionId });
     if (!res.ok && job.sessionId && !fs.existsSync(path.join(dir, 'output.mp4'))) {

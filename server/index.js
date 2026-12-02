@@ -103,11 +103,35 @@ app.post('/api/drafts/:id/start', withJob, (req, res) => {
   res.json({ jobId: job.id });
 });
 
-// The user's answer to the internet-asset approval card: { approve: true | false }.
+// The user's answer to the asset approval card:
+// { approve: true | false, selections: { [requestId]: { candidate: 0-2 } | { url: "https://..." } | "skip" } }
 app.post('/api/jobs/:id/assets', withJob, (req, res) => {
-  const ok = answerApproval(req.job.id, req.body?.approve === true);
+  const raw = req.body?.selections && typeof req.body.selections === 'object' ? req.body.selections : {};
+  const selections = {};
+  for (const [k, v] of Object.entries(raw).slice(0, 40)) {
+    if (!/^[\w-]{1,40}$/.test(k)) continue;
+    if (v && Number.isInteger(v.candidate) && v.candidate >= 0 && v.candidate < 3) selections[k] = { candidate: v.candidate };
+    else if (v && typeof v.url === 'string' && /^https?:\/\//i.test(v.url.trim()) && v.url.length < 2000) selections[k] = { url: v.url.trim() };
+    else selections[k] = 'skip';
+  }
+  const ok = answerApproval(req.job.id, req.body?.approve === true, selections);
   if (!ok) return res.status(409).json({ error: 'This edit is not waiting for an answer.' });
   res.json(publicJob(getJob(req.job.id)));
+});
+
+// Cached candidate thumbnails for the approval card.
+app.get('/api/jobs/:id/thumbs/:name', withJob, (req, res) => {
+  if (!/^[\w-]{1,60}\.jpg$/.test(req.params.name)) return res.status(400).end();
+  const file = path.join(jobDir(req.job.id), 'assets', 'thumbs', req.params.name);
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.set('Content-Type', 'image/jpeg').sendFile(file);
+});
+
+// Credits for the assets used in the edit.
+app.get('/api/jobs/:id/credits', withJob, (req, res) => {
+  const file = path.join(jobDir(req.job.id), 'credits.txt');
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'No credits for this edit.' });
+  res.download(file, 'ai-koorpu-credits.txt');
 });
 
 app.get('/api/jobs/:id', withJob, (req, res) => res.json(publicJob(req.job)));

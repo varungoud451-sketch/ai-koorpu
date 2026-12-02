@@ -13,17 +13,41 @@ pauses, filler words and retakes removed. Then ask the assistant for changes and
 2. **Analyse + plan (Claude Code, headless):** Claude studies the reference and writes `style_profile.json` (rules such as
    "B-roll for 1.5–2.5 s on key nouns, about every 7 s", never reference timestamps), reads the transcripts, and writes
    `plan.json`: the cut list over the full footage, captions, punch-ins, B-roll, sound effects and grade.
-3. **Optional internet assets:** if the user turned this on, Claude lists what it wants in `asset_requests.json` and
-   stops. The app shows an approval card. On **Approve**, the *server* (never Claude) searches Pexels, Pixabay and
-   Unsplash through their official APIs, checks every file, and saves it to `assets/` with credits in `manifest.json`.
-   On **Skip**, after 10 minutes without an answer, or if nothing is found, the edit continues with the footage only.
+3. **Optional online photos and videos** (toggle "Let AI Koorpu find photos and videos online", off by default): Claude
+   lists what it wants in `asset_requests.json` and stops. It never touches the internet. The *server* then searches the
+   providers, keeps the top 3 openly licensed results per request, and caches their thumbnails. The approval card lets the
+   user pick one per moment, skip it, or paste their own link ("Approve and download" / "Skip all", auto-skip after 10 minutes).
+   Only the chosen items are downloaded. Anything not filled gets a generated graphic (`server/graphics.js`, the hook for
+   the future Graphics Engine). The job never fails because of assets.
 4. **Render:** `koorpu-build --render` (a local helper in `server/tools/build.js`) turns `plan.json` into word-timed
    captions (`captions.ass`) and one ffmpeg render → `output.mp4`.
 
 **Safety:** Claude can only run `ffmpeg`, `ffprobe`, `mkdir`, `ls` and `koorpu-build`, plus file tools in the job folder.
 Web tools are disabled, and the `ffmpeg`/`ffprobe` it sees are wrappers (`server/bin/`) that block every URL and network
-protocol and only let inputs read local files. Downloaded assets are allow-listed by domain, verified by their first
-bytes (JPEG/PNG/WebP/MP4/WebM only), capped at 50 MB each and 20 per job, and never executed.
+protocol. Every server-side download (`server/safefetch.js`) is http/https only. DNS is resolved, and every address must be
+public: localhost, private, link-local, CGNAT and metadata ranges are blocked, and the connection is pinned to the checked IP.
+The check repeats after every redirect (max 3). There is a 20 s timeout, a 50 MB cap per file and 20 files per job. Each file's
+real type is verified by magic bytes and ffprobe, then re-encoded by ffmpeg (videos to H.264 without audio, images to JPEG
+without metadata). Nothing downloaded is ever executed.
+
+### Online media providers (`server/providers/`)
+
+Each provider implements `search(query, type)` and returns normalised results (`id, type, title, thumbnail_url,
+download_url, creator, license, license_url, source_url, provider`). They are tried in this order; one that fails or
+rate-limits is skipped for the rest of the job.
+
+| # | Provider | Key | Notes |
+| --- | --- | --- | --- |
+| 1 | Wikimedia Commons | none | MediaWiki API; licence read from `extmetadata`; sends a User-Agent with `ASSET_CONTACT` |
+| 2 | Openverse | none | Images only; commercial-use licences |
+| 3 | NASA Image and Video Library | none | Public domain |
+| 4 | Internet Archive | none | advancedsearch + metadata; PD/CC items only |
+| 5 | Pexels, Pixabay, Unsplash | optional | Enabled only when the key is in `.env` |
+| 6 | Your links | n/a | Pasted in the approval card; checked like every other download |
+
+Licence filter: only public domain, CC0, CC BY and CC BY-SA. Anything NC, ND or unknown is rejected. The keyed stock sites'
+own free licences are accepted only when you add their keys. Every file's licence goes into `assets/manifest.json` and
+`credits.txt` (downloadable on the result screen).
 
 ## Run it
 
@@ -60,16 +84,10 @@ The AI runs through Claude Code, which must be signed in. Use **one** of these:
    ```
 2. **An API key:** copy `.env.example` to `.env` and paste your key after `ANTHROPIC_API_KEY=`.
 
-### Stock sources (optional)
+### Online media contact (recommended)
 
-For the "add B-roll and images from the internet" option, add any of these free keys to `.env`. A missing key just
-skips that source.
-
-| Source | Key in `.env` | Get one |
-| --- | --- | --- |
-| Pexels (photos + videos) | `PEXELS_API_KEY` | pexels.com/api |
-| Pixabay (photos + videos) | `PIXABAY_API_KEY` | pixabay.com/api/docs |
-| Unsplash (photos) | `UNSPLASH_ACCESS_KEY` | unsplash.com/developers |
+Set `ASSET_CONTACT` in `.env` to an email or URL. Wikimedia asks API clients to identify themselves; it is sent only to the
+media providers. Pexels/Pixabay/Unsplash keys are optional extras.
 
 ## Change the editing prompts
 
@@ -92,7 +110,8 @@ To show progress in the app, have the prompt print `STAGE: analysing_reference`,
 | `ANTHROPIC_API_KEY` | empty | Use an API key instead of the Claude sign-in |
 | `CLAUDE_MODEL` | empty | Model for the editor (empty = Claude Code default) |
 | `CLAUDE_BIN` | auto | Path to the Claude Code CLI (default: the copy in `node_modules`) |
-| `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `UNSPLASH_ACCESS_KEY` | empty | Stock sources for approved internet assets |
+| `ASSET_CONTACT` | empty | Contact sent in the User-Agent to media providers (Wikimedia policy) |
+| `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `UNSPLASH_ACCESS_KEY` | empty | Optional extra providers |
 | `WHISPER_MODEL` | `models/ggml-base.bin` | Speech-to-text model |
 | `WHISPER_LANGUAGE` | `auto` | Speech language (`en`, `te`, `hi`, …) |
 | `JOB_TIMEOUT_MIN` | `15` | Stop each Claude run after this many minutes |
@@ -109,7 +128,9 @@ To show progress in the app, have the prompt print `STAGE: analysing_reference`,
 | `DELETE /api/drafts/:id/files/reference` · `/footage/:index` · `/footage` | Remove the reference, one clip, or all clips |
 | `POST /api/drafts/:id/start` | `{ outputLength, allowInternet }` → start editing. Returns `{ jobId }` |
 | `GET /api/jobs/:id` | Status (`queued`, `running`, `awaiting_approval`, `done`, `error`), stage, progress, proposed assets, credits |
-| `POST /api/jobs/:id/assets` | `{ approve: true \| false }`: answer the asset approval card |
+| `POST /api/jobs/:id/assets` | `{ approve, selections: { [id]: { candidate: 0-2 } \| { url } \| "skip" } }`: answer the approval card |
+| `GET /api/jobs/:id/thumbs/:name` | Cached candidate thumbnails for the approval card |
+| `GET /api/jobs/:id/credits` | Download `credits.txt` |
 | `GET /api/jobs/:id/events` | Server-Sent Events: `status` and live `log` lines |
 | `GET /api/jobs/:id/result?v=N` | Download version N (latest by default). `&inline=1` to play in the browser |
 | `GET /api/jobs/:id/reference` | The uploaded reference video |
@@ -121,7 +142,9 @@ approval does not hold the queue).
 ## Project layout
 
 ```
-server/        Express API: upload.js, worker.js (runs Claude), jobs.js, media.js (transcripts), assets.js (stock fetcher), cleanup.js
+server/        Express API: upload.js, worker.js (runs Claude), jobs.js, media.js (transcripts), assets.js (search, download, verify),
+               safefetch.js (SSRF-safe HTTP), graphics.js (fallback graphics), cleanup.js
+server/providers/  wikimedia, openverse, nasa, archive, stock (Pexels/Pixabay/Unsplash), licence filter
 server/bin/    Network-blocking ffmpeg/ffprobe wrappers and koorpu-build, put first on Claude's PATH
 server/tools/  build.js: plan.json → captions.ass + render
 prompts/       edit.md, finish.md, revise.md
@@ -144,4 +167,5 @@ node scripts/long-test.js footage
 The first makes a 25-second reference and a ~3.5-minute talking clip in `samples/long/`. The second (with the server
 running) runs a real edit and checks the output is longer than the reference. Add `internet approve` or
 `internet skip` to test the approval flow, or replace `footage` with `60`, `90` or `180` to test a length limit.
-`npm test` runs the quick upload checks and a small edit.
+`npm test` runs the quick upload checks and a small edit. `node scripts/asset-safety-test.js` checks blocked URLs and private IPs,
+redirects, the timeout, size and type checks, the licence filter, and provider failover, using real network calls.

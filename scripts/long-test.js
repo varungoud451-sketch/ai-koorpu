@@ -35,9 +35,13 @@ for (;;) {
     answered = true;
   }
   if (j.status === 'awaiting_approval' && !answered) {
-    console.log(`  approval card: ${j.assetRequests.length} requests, sources: ${j.assetSources.join(', ') || 'none configured'}`);
-    for (const r of j.assetRequests) console.log(`   - ${r.id} ${r.type} "${r.query}" @${r.start_time}s for ${r.duration}s: ${r.purpose}`);
-    const a = await fetch(`${BASE}/api/jobs/${jobId}/assets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: answer === 'approve' }) });
+    console.log(`  approval card: ${j.assetOptions.length} requests, sources: ${j.assetSources.join(', ')}`);
+    const selections = {};
+    for (const o of j.assetOptions) {
+      console.log(`   - ${o.request.id} ${o.request.type} "${o.request.query}" @${o.request.start_time}s: ${o.candidates.length} options ${o.candidates.map((c) => `[${c.provider} | ${c.license}]`).join(' ')}`);
+      selections[o.request.id] = o.candidates.length ? { candidate: 0 } : 'skip';
+    }
+    const a = await fetch(`${BASE}/api/jobs/${jobId}/assets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: answer === 'approve', selections }) });
     console.log(`  answered "${answer}" -> HTTP ${a.status}`);
     answered = true;
   }
@@ -53,8 +57,14 @@ const out = path.join(dir, 'output_v1.mp4');
 if (fs.existsSync(out)) {
   const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out], { encoding: 'utf8' }));
   console.log(`\nOUTPUT: ${dur.toFixed(1)}s (reference 25s, raw ${209}s)  ->  ${dur > 25 ? 'LONGER than the reference ✓' : 'NOT longer ✗'}`);
-  for (const f of ['style_profile.json', 'plan.json', 'asset_requests.json', 'assets/manifest.json', 'captions.ass', 'timeline.json']) {
+  for (const f of ['style_profile.json', 'plan.json', 'asset_requests.json', 'assets/manifest.json', 'credits.txt', 'captions.ass', 'timeline.json']) {
     console.log(`  ${fs.existsSync(path.join(dir, f)) ? '✓' : '·'} ${f}`);
   }
+}
+if (fs.existsSync(path.join(dir, 'assets/manifest.json'))) {
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'assets/manifest.json'), 'utf8'));
+  const plan = JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8'));
+  const used = (plan.broll || []).filter((b) => b.source?.type === 'asset').map((b) => b.source.id);
+  console.log(`  manifest: ${m.length} files; plan uses assets: ${[...new Set(used)].join(', ') || 'none'}; all plan assets listed in manifest: ${used.every((id) => m.some((x) => x.id === id))}`);
 }
 console.log(`total ${((Date.now() - t0) / 60000).toFixed(1)} min`);
