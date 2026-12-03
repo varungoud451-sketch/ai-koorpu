@@ -24,9 +24,29 @@ export const LOCAL_USER = { id: 'local', name: 'You', email: '', picture: '' };
 export function upsertGoogleUser({ sub, email, name, picture }) {
   const id = `google:${sub}`;
   const now = Date.now();
-  users[id] = { completed: [], jobs: [], createdAt: now, ...users[id], id, email, name, picture, lastLoginAt: now };
+  users[id] = { completed: [], jobs: [], createdAt: now, ...users[id], id, kind: 'google', email, name, picture, lastLoginAt: now };
   save();
   return users[id];
+}
+
+/** Demo-mode guest: a fresh account per browser session, with the same free-edit limit as a new user. */
+export function createGuestUser(randomId) {
+  const id = `guest:${randomId}`;
+  const now = Date.now();
+  users[id] = { id, kind: 'guest', name: 'Guest', email: '', picture: '', completed: [], jobs: [], createdAt: now, lastLoginAt: now };
+  // Keep the file small: forget guests that have been idle for over 7 days.
+  for (const [k, v] of Object.entries(users)) {
+    if (v.kind === 'guest' && now - (v.lastLoginAt || 0) > 7 * 86400000) delete users[k];
+  }
+  save();
+  return users[id];
+}
+
+/** The user's recent edits that still exist on disk, newest first. */
+export function listUserJobs(userId) {
+  const u = users[userId];
+  if (!u) return [];
+  return u.jobs.slice().reverse().map((id) => getJob(id)).filter((j) => j && j.status !== 'draft');
 }
 
 export const getUser = (id) => (id === LOCAL_USER.id ? LOCAL_USER : users[id] || null);

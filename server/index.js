@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
-import { config, WEB_DIST, authEnabled, isProduction } from './config.js';
+import { config, WEB_DIST, authEnabled, isProduction, demoMode, googleConfigured } from './config.js';
 import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normaliseOptions } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
 import { startEdit, startRevision, answerApproval } from './worker.js';
 import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
-import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes } from './auth.js';
-import { recordStartedJob } from './users.js';
+import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
+import { recordStartedJob, listUserJobs } from './users.js';
 
 const app = express();
 app.set('trust proxy', true); // behind the host's HTTPS proxy
@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 authRoutes(app);
 
-// In production, never run open to the public: without Google login configured, uploads and edits are refused.
+// In production, never run open to the public: with sign-in switched off, uploads and edits are refused.
 if (isProduction && !authEnabled) {
   app.use('/api', (req, res, next) =>
     req.path === '/config' ? next() : res.status(503).json({ error: 'Sign-in is not set up on this server yet. Please try again later.' }));
@@ -43,7 +43,7 @@ function withJob(req, res, next) {
 
 // What the upload screen needs to know about this server.
 app.get('/api/config', (_req, res) => {
-  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel), authEnabled, freeEdits: config.freeEdits });
+  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel), authEnabled, authRequired: authEnabled, demoMode, googleConfigured, freeEdits: config.freeEdits });
 });
 
 // Upload reference + footage, then queue the edit. Optional fields: outputLength, allowInternet.
@@ -155,6 +155,11 @@ app.get('/api/jobs/:id/credits', withJob, (req, res) => {
   res.download(file, 'ai-koorpu-credits.txt');
 });
 
+// The signed-in user's recent edits (My edits page).
+app.get('/api/jobs', (req, res) => {
+  res.json({ jobs: listUserJobs(req.user.id).map(publicJob) });
+});
+
 app.get('/api/jobs/:id', withJob, (req, res) => res.json(publicJob(req.job)));
 
 // Server-Sent Events: replays recent log lines, then streams new ones and status changes.
@@ -222,7 +227,10 @@ app.get('/api/jobs/:id/reference', withJob, (req, res) => {
   res.sendFile(path.join(jobDir(req.job.id), req.job.files.reference.path));
 });
 
-// Frontend build (Phase 2).
+// App pages (/studio, /edits, /settings) need a signed-in user; others are public.
+app.use(protectPages);
+
+// Frontend build.
 if (fs.existsSync(WEB_DIST)) {
   app.use(express.static(WEB_DIST));
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST, 'index.html')));
@@ -239,8 +247,8 @@ app.use((err, _req, res, _next) => {
 const server = app.listen(config.port, config.host, () => {
   console.log(`AI Koorpu running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
   console.log(`Claude Code: ${config.claudeBin}`);
-  console.log(`Google login: ${authEnabled ? `on (redirect ${config.publicUrl || '<request origin>'}/auth/google/callback)` : 'off (local single-user mode)'}`);
-  if (isProduction && !authEnabled) console.warn('WARNING: production without Google login. Anyone with the URL can run edits.');
+  console.log(`Sign-in required: ${authEnabled ? 'yes' : 'no (single local user)'} · Google: ${googleConfigured ? `configured (redirect ${config.publicUrl || `http://localhost:${config.port}`}/auth/google/callback)` : 'not configured'} · Demo guests: ${demoMode ? 'on' : 'off'}`);
+  if (isProduction && !authEnabled) console.warn('WARNING: production with AUTH_REQUIRED off. The API is disabled until sign-in is turned on.');
   startCleanup();
 });
 // Long uploads (up to 1.2 GB) and long-running requests: no Node-side request timeout.

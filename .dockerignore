@@ -12,3 +12,4 @@ models
 web/dist
 *.log
 users.json
+.session-secret

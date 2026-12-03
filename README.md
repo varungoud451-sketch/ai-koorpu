@@ -89,6 +89,41 @@ The AI runs through Claude Code, which must be signed in. Use **one** of these:
 Set `ASSET_CONTACT` in `.env` to an email or URL. Wikimedia asks API clients to identify themselves; it is sent only to the
 media providers. Pexels/Pixabay/Unsplash keys are optional extras.
 
+## Pages and sign-in
+
+| Page | Who can open it |
+| --- | --- |
+| `/` Home, `/terms`, `/privacy` | Everyone |
+| `/signin` | Everyone (signed-in users are sent on to `/studio`) |
+| `/studio`, `/edits`, `/settings` | Signed-in users only. Signed-out visitors are redirected by the server to `/signin?next=…` and returned there after signing in |
+
+"Start editing" (Home) and "Start free" (nav) go to `/studio` when signed in, otherwise to `/signin`. Every `/api/jobs`,
+upload and chat route also returns **401** without a session, so the protection is server-side, not just in the UI.
+
+Two switches in `.env`:
+
+| Setting | Effect |
+| --- | --- |
+| `AUTH_REQUIRED=true` | Normal production mode: sign-in is required as above. Each account gets `FREE_EDITS` edits (default 3), counted on the server. |
+| `AUTH_REQUIRED=false` | No sign-in: one local user with no limit. For your own computer only; in production the API refuses to run like this. |
+| `DEMO_MODE=true` | The sign-in page also shows **Continue as guest (demo)**. Guests get the same 3 edits, tracked per browser session (closing the browser ends the guest account), and a "Demo mode" badge in the nav. |
+| `DEMO_MODE=false` | The guest button is hidden and guest sign-in is refused by the server. |
+
+If `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are empty, the Google button is shown disabled with a short note, and guest
+access (in demo mode) still works.
+
+### Google sign-in setup
+
+1. Open **console.cloud.google.com** and create a project (for example "AI Koorpu").
+2. **APIs & Services → OAuth consent screen**: choose **External**, fill in the app name and your email, save. While the app
+   is in *Testing*, add your own Google address under **Test users** (only test users can sign in until you publish it).
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.**
+4. **Authorised JavaScript origins:** `http://localhost:3000` (and later your live URL, e.g. `https://ai-koorpu.fly.dev`).
+5. **Authorised redirect URIs:** `http://localhost:3000/auth/google/callback` (and later
+   `https://YOUR-LIVE-DOMAIN/auth/google/callback`). Use your real port if you changed `PORT`.
+6. Copy the **Client ID** into `GOOGLE_CLIENT_ID=` and the **Client secret** into `GOOGLE_CLIENT_SECRET=` in `.env`
+   (in production, set them as host secrets instead), then restart the app.
+
 ## Change the editing prompts
 
 The instructions Claude follows are plain files you can replace without touching code:
@@ -110,6 +145,11 @@ To show progress in the app, have the prompt print `STAGE: analysing_reference`,
 | `ANTHROPIC_API_KEY` | empty | Use an API key instead of the Claude sign-in |
 | `CLAUDE_MODEL` | empty | Model for the editor (empty = Claude Code default) |
 | `CLAUDE_BIN` | auto | Path to the Claude Code CLI (default: the copy in `node_modules`) |
+| `AUTH_REQUIRED` | `true` in `.env.example` | Require sign-in for the Studio and API (see Pages and sign-in) |
+| `DEMO_MODE` | `false` | Offer "Continue as guest (demo)" on the sign-in page |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Google sign-in credentials |
+| `SESSION_SECRET` | auto locally | Signs session cookies; required in production |
+| `FREE_EDITS` | `3` | Free edits per account (and per guest session) |
 | `ASSET_CONTACT` | empty | Contact sent in the User-Agent to media providers (Wikimedia policy) |
 | `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `UNSPLASH_ACCESS_KEY` | empty | Optional extra providers |
 | `WHISPER_MODEL` | `models/ggml-base.bin` | Speech-to-text model |

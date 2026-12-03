@@ -20,6 +20,8 @@ async function request(method, url, body) {
 
 export const getMe = () => request('GET', '/api/me');
 export const signOut = () => request('POST', '/auth/logout');
+export const guestSignIn = (next) => request('POST', '/auth/guest', { next });
+export const listJobs = () => request('GET', '/api/jobs');
 export const createDraft = () => request('POST', '/api/drafts');
 export const startJob = (id, options = {}) => request('POST', `/api/drafts/${id}/start`, options);
 export const answerAssets = (id, approve, selections = {}) => request('POST', `/api/jobs/${id}/assets`, { approve, selections });

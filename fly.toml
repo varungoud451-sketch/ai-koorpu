@@ -12,6 +12,8 @@ primary_region = "sin" # Singapore (closest to India)
   DATA_DIR = "/data"
   PUBLIC_URL = "https://ai-koorpu.fly.dev"
   FREE_EDITS = "3"
+  AUTH_REQUIRED = "true"
+  DEMO_MODE = "false"
   JOB_TTL_HOURS = "2"
   JOB_TIMEOUT_MIN = "20"
 

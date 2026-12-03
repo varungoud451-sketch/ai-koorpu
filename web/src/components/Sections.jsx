@@ -1,5 +1,7 @@
 import { Clapperboard, FolderOpen, Download, ShieldCheck } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Wordmark } from './Logo.jsx';
+import { Link } from '../lib/router.jsx';
 
 const STEPS = [
   {
@@ -69,11 +71,67 @@ export function Footer() {
       <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-6 px-5 py-10 sm:flex-row sm:items-center sm:px-8">
         <Wordmark />
         <nav className="flex gap-6 text-[14px] text-muted" aria-label="Footer">
-          <a href="#how" className="rounded-md hover:text-ink">How it works</a>
-          <a href="#start" className="rounded-md hover:text-ink">Start editing</a>
+          <Link to="/#how" className="rounded-md hover:text-ink">How it works</Link>
+          <Link to="/#pricing" className="rounded-md hover:text-ink">Pricing</Link>
+          <Link to="/terms" className="rounded-md hover:text-ink">Terms</Link>
+          <Link to="/privacy" className="rounded-md hover:text-ink">Privacy</Link>
         </nav>
         <p className="text-[13px] text-faint">© {new Date().getFullYear()} AI Koorpu</p>
       </div>
     </footer>
+  );
+}
+
+const FREE = ['3 edits per account', 'Up to 5 chat revisions per edit', 'Online photos and videos with credits', 'MP4 download'];
+const PRO = ['Unlimited edits', 'Longer footage and 4K export', 'Priority rendering', 'Brand kits and saved styles'];
+
+export function Pricing({ onStart }) {
+  return (
+    <section id="pricing" className="scroll-mt-16 border-t border-line bg-canvas py-24 sm:py-28">
+      <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
+        <div className="max-w-[640px]">
+          <p className="text-[13px] font-semibold tracking-[0.08em] text-blue uppercase">Pricing</p>
+          <h2 className="mt-3 font-display text-[36px] leading-[1.08] font-bold tracking-[-0.035em] text-balance text-ink sm:text-[44px]">
+            Start free. Upgrade when you’re hooked.
+          </h2>
+        </div>
+        <div className="mt-12 grid gap-6 md:grid-cols-2">
+          <div className="flex flex-col rounded-[20px] border border-orange/40 bg-white p-8 shadow-[var(--shadow-lift)]">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-ink">Free</h3>
+              <span className="rounded-full bg-orange-tint px-2.5 py-1 text-[12px] font-medium text-orange-ink">Available now</span>
+            </div>
+            <p className="mt-4 font-display text-[44px] leading-none font-bold tracking-[-0.04em] text-ink">₹0</p>
+            <ul className="mt-6 flex-1 space-y-2.5">
+              {FREE.map((f) => (
+                <li key={f} className="flex items-center gap-2.5 text-[15px] text-muted">
+                  <Check size={16} strokeWidth={2} className="text-orange" aria-hidden="true" /> {f}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={onStart} className="btn-primary mt-8 inline-flex h-12 items-center justify-center rounded-[14px] text-[15px] font-medium">
+              Start free
+            </button>
+          </div>
+          <div className="flex flex-col rounded-[20px] border border-line bg-white p-8 shadow-[var(--shadow-card)]">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-ink">Pro</h3>
+              <span className="rounded-full bg-blue-tint px-2.5 py-1 text-[12px] font-medium text-blue">Coming soon</span>
+            </div>
+            <p className="mt-4 font-display text-[44px] leading-none font-bold tracking-[-0.04em] text-faint">Soon</p>
+            <ul className="mt-6 flex-1 space-y-2.5">
+              {PRO.map((f) => (
+                <li key={f} className="flex items-center gap-2.5 text-[15px] text-muted">
+                  <Check size={16} strokeWidth={2} className="text-blue" aria-hidden="true" /> {f}
+                </li>
+              ))}
+            </ul>
+            <button type="button" disabled className="btn-secondary mt-8 inline-flex h-12 items-center justify-center rounded-[14px] text-[15px] font-medium">
+              Coming soon
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

@@ -3,8 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { signInIfNeeded } from './session.js';
 
 const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+await signInIfNeeded(BASE);
 const samples = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'samples');
 const file = async (name, type = 'video/mp4') => new File([await fs.openAsBlob(path.join(samples, name))], name, { type });
 

@@ -6,8 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { signInIfNeeded } from './session.js';
 
 const BASE = process.env.BASE_URL || 'http://localhost:3000';
+await signInIfNeeded(BASE);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const [outputLength = 'footage', internet = '', answer = 'skip'] = process.argv.slice(2);
 const file = async (p) => new File([await fs.openAsBlob(path.join(root, p))], path.basename(p), { type: 'video/mp4' });

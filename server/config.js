@@ -63,14 +63,36 @@ export const config = {
   },
 };
 
-export const authEnabled = Boolean(config.google.clientId && config.google.clientSecret);
+const flag = (v) => /^(1|true|yes|on)$/i.test(String(v || '').trim());
+/** Google OAuth client configured? */
+export const googleConfigured = Boolean(config.google.clientId && config.google.clientSecret);
+/**
+ * AUTH_REQUIRED=true: visitors must sign in (Google, or guest in demo mode) before using the Studio and the API.
+ * When AUTH_REQUIRED is not set at all, sign-in is required only if Google is configured (older behaviour).
+ */
+export const authRequired = process.env.AUTH_REQUIRED === undefined ? googleConfigured : flag(process.env.AUTH_REQUIRED);
+/** DEMO_MODE=true: the sign-in page also offers "Continue as guest (demo)". */
+export const demoMode = flag(process.env.DEMO_MODE);
+// Kept for existing checks: "sign-in is required on this server".
+export const authEnabled = authRequired;
 
 if (!config.sessionSecret) {
-  if (isProduction && authEnabled) {
+  if (isProduction && authRequired) {
     console.error('SESSION_SECRET is required in production. Set it to a long random string.');
     process.exit(1);
   }
-  config.sessionSecret = crypto.randomBytes(32).toString('hex'); // local only: sessions reset on restart
+  // Local only: generate once and keep it in the data folder so sign-ins survive restarts.
+  const secretFile = path.join(DATA_DIR, '.session-secret');
+  try {
+    config.sessionSecret = fs.readFileSync(secretFile, 'utf8').trim();
+  } catch {
+    /* first run */
+  }
+  if (!config.sessionSecret) {
+    config.sessionSecret = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(secretFile, config.sessionSecret, { mode: 0o600 });
+  }
 }
 
 /** ffmpeg filter-safe path: forward slashes and an escaped drive colon (C\:/...). */

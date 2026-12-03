@@ -53,7 +53,8 @@ try {
   check(r.status === 302 && loc.startsWith('https://accounts.google.com/o/oauth2/v2/auth') && loc.includes(encodeURIComponent('https://ai-koorpu.fly.dev/auth/google/callback')),
     'Sign in redirects to Google with the production callback URL');
   check(/koorpu_oauth_state=.*HttpOnly.*SameSite=Lax/.test(r.headers.get('set-cookie') || ''), 'OAuth state cookie is HttpOnly + SameSite=Lax');
-  check((await req('/auth/google/callback?code=x&state=forged')).status === 400, 'callback rejects a forged state');
+  const forged = await req('/auth/google/callback?code=x&state=forged');
+  check(forged.status === 302 && (forged.headers.get('location') || '').startsWith('/signin?error=expired') && !/koorpu_session=[^;]+./.test(forged.headers.get('set-cookie') || ''), 'callback rejects a forged state (no session, back to /signin)');
   const tampered = session('google:bob').replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
   check((await req('/api/drafts', { method: 'POST', headers: { cookie: tampered } })).status === 401, 'tampered session cookie rejected');
 

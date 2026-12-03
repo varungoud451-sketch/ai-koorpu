@@ -1,9 +1,9 @@
-import { ArrowDown, Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import TimelineVisual from './TimelineVisual.jsx';
 
 const POINTS = ['No editing skills needed', 'Download as MP4', 'Files deleted within 2 hours'];
 
-export default function Hero() {
+export default function Hero({ onStart }) {
   return (
     <section className="relative overflow-hidden">
       {/* Soft colour glows for depth */}
@@ -31,10 +31,10 @@ export default function Hero() {
           </p>
 
           <div className="mt-8 flex animate-fade-up flex-wrap items-center gap-3 [animation-delay:240ms]">
-            <a href="#start" className="btn-primary inline-flex h-12 items-center gap-2 rounded-[14px] px-6 text-[15px] font-medium">
-              Start your edit
-              <ArrowDown size={17} strokeWidth={1.75} aria-hidden="true" />
-            </a>
+            <button type="button" onClick={onStart} className="btn-primary inline-flex h-12 items-center gap-2 rounded-[14px] px-6 text-[15px] font-medium">
+              Start editing
+              <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
+            </button>
             <a href="#how" className="btn-secondary inline-flex h-12 items-center rounded-[14px] px-5 text-[15px] font-medium">
               How it works
             </a>

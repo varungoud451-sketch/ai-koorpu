@@ -7,3 +7,4 @@ web/dist/
 *.log
 models/
 users.json
+.session-secret
