@@ -44,6 +44,17 @@ export const config = {
   whisperModel: findFile(process.env.WHISPER_MODEL || path.join(ROOT, 'models', 'ggml-base.bin')),
   whisperLanguage: process.env.WHISPER_LANGUAGE || 'auto',
   // whisper.cpp command-line tool, used when ffmpeg has no whisper filter (the Linux Docker image).
+  // Preferred speech engine: faster-whisper (Python). With an NVIDIA GPU (+ cuBLAS/cuDNN): the large model in float16,
+  // accurate for Telugu and fast. Otherwise CPU int8 with a model no smaller than "small" (Telugu fails on tiny/base).
+  // Used when Python + the model are already on disk; else the ffmpeg whisper filter / whisper-cli above.
+  fasterWhisper: {
+    python: process.env.FW_PYTHON ?? (isWin ? 'python' : 'python3'),
+    device: process.env.FW_DEVICE || 'auto', // auto | cuda | cpu
+    gpuModel: process.env.FW_GPU_MODEL || 'large-v3',
+    cpuModel: process.env.FW_MODEL || 'small',
+    cpuCompute: process.env.FW_COMPUTE || 'int8',
+    gpuWorkers: Number(process.env.FW_GPU_WORKERS) || 2,
+  },
   whisperCli: process.env.WHISPER_CLI || (!isWin && fs.existsSync('/usr/local/bin/whisper-cli') ? '/usr/local/bin/whisper-cli' : ''),
   // Real ffmpeg/ffprobe for the network guard in server/bin (forward slashes for Git Bash).
   ffmpegPath: findOnPath('ffmpeg'),

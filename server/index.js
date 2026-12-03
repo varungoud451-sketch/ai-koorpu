@@ -5,7 +5,7 @@ import express from 'express';
 import { config, WEB_DIST, authEnabled, isProduction, demoMode, googleConfigured } from './config.js';
 import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normaliseOptions } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
-import { startEdit, startRevision, answerApproval } from './worker.js';
+import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from './worker.js';
 import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
@@ -122,6 +122,19 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   recordStartedJob(req.user.id, job.id);
   startEdit(job.id);
   res.json({ jobId: job.id });
+});
+
+// Stop a running first edit (e.g. when transcription looks stuck). Cancelled edits don't use up a free edit.
+app.post('/api/jobs/:id/cancel', withJob, (req, res) => {
+  if (!cancelJob(req.job.id)) return res.status(409).json({ error: 'This edit is not running.' });
+  res.json({ ok: true });
+});
+
+// Start a failed (or stuck) first edit again. Uploads stay; clips already transcribed come from the cache.
+// A failed edit didn't count against the free edits, so retrying one needs a free edit left.
+app.post('/api/jobs/:id/retry', withJob, (req, res, next) => (req.job.status === 'error' ? requireQuota(req, res, next) : next()), (req, res) => {
+  if (!retryJob(req.job.id)) return res.status(409).json({ error: 'This edit cannot be retried.' });
+  res.json({ ok: true });
 });
 
 // The user's answer to the asset approval card:

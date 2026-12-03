@@ -1,7 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, RotateCcw, AlertCircle } from 'lucide-react';
+import { ChevronDown, RotateCcw, AlertCircle, AlertTriangle, X } from 'lucide-react';
 import { Button, Card, Label } from './ui.jsx';
 import ApprovalCard from './ApprovalCard.jsx';
+import { cancelJob, retryJob } from '../lib/api.js';
+
+const STALL_MS = 3 * 60 * 1000;
+const fmt = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : `${Math.round(s)}s`);
+
+/** Re-renders every second so elapsed time and the stall check stay current between server updates. */
+function useNow(active) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
 
 // Where each stage starts on the server's 0–100 progress scale.
 const STEPS = [
@@ -150,7 +165,33 @@ export function LiveLog({ logs, defaultOpen = true }) {
 export default function Progress({ job, logs, onRestart, connectionError }) {
   const failed = job?.status === 'error';
   const waiting = job?.status === 'awaiting_approval';
+  const running = job?.status === 'running';
   const progress = job?.progress ?? 2;
+  const [busy, setBusy] = useState('');
+  const [actionError, setActionError] = useState('');
+  // Server clock offset, so elapsed time and the 3-minute check don't depend on this computer's clock.
+  const skew = useRef(0);
+  useEffect(() => {
+    if (job?.serverNow) skew.current = job.serverNow - Date.now();
+  }, [job?.serverNow]);
+  const now = useNow(running) + skew.current;
+  const prep = running && job?.stage === 'preparing' ? job.prep : null;
+  const sinceUpdate = job?.serverNow ? Math.max(0, (now - job.serverNow) / 1000) : 0;
+  const elapsed = prep ? prep.elapsed + sinceUpdate : 0;
+  const left = prep?.eta != null && prep.done < prep.total ? Math.max(5, prep.eta - sinceUpdate) : null;
+  const stalled = running && job?.lastLogAt && now - job.lastLogAt > STALL_MS;
+
+  const act = async (kind) => {
+    setBusy(kind);
+    setActionError('');
+    try {
+      await (kind === 'cancel' ? cancelJob(job.id) : retryJob(job.id));
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setBusy('');
+    }
+  };
 
   return (
     <Card className="animate-fade-up p-6 sm:p-10">
@@ -170,8 +211,15 @@ export default function Progress({ job, logs, onRestart, connectionError }) {
                 ? 'The edit is planned. Choose whether to add stock B-roll from the internet.'
                 : job?.status === 'queued'
                 ? 'Waiting for the editor to be free…'
-                : `${job?.stageLabel || 'Starting'}. This usually takes 2–10 minutes; you can keep this tab open.`}
+                : prep?.total
+                  ? `Transcribing ${Math.min(prep.done + 1, prep.total)} of ${prep.total} clips.`
+                  : `${job?.stageLabel || 'Starting'}. This usually takes 2–10 minutes; you can keep this tab open.`}
           </p>
+          {prep?.total > 0 && (
+            <p className="mt-1.5 text-[13px] text-faint tabular-nums" data-testid="prep-times">
+              {prep.done} done · {fmt(elapsed)} elapsed{left != null ? ` · about ${fmt(left)} left` : ''}
+            </p>
+          )}
         </div>
         <p className="font-display text-[48px] leading-none font-bold tracking-[-0.04em] text-ink tabular-nums sm:text-[56px]">
           {progress}
@@ -189,11 +237,35 @@ export default function Progress({ job, logs, onRestart, connectionError }) {
         <Stepper stage={job?.stage} progress={progress} failed={failed} />
       </div>
 
+      {stalled && (
+        <div role="alert" className="mt-6 flex flex-col gap-3 rounded-[14px] border border-[#F3C9A8] bg-[#FFF6EE] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2.5 text-[14px] leading-snug text-ink">
+            <AlertTriangle size={18} strokeWidth={1.75} className="mt-px shrink-0 text-[#C2571B]" aria-hidden="true" />
+            <span>No activity for {fmt((now - job.lastLogAt) / 1000)}. The edit may be stuck.</span>
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => act('cancel')}>
+              <X size={15} strokeWidth={1.75} aria-hidden="true" /> {busy === 'cancel' ? 'Cancelling…' : 'Cancel'}
+            </Button>
+            <Button size="sm" disabled={!!busy} onClick={() => act('retry')}>
+              <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" /> {busy === 'retry' ? 'Retrying…' : 'Retry'}
+            </Button>
+          </div>
+        </div>
+      )}
       {connectionError && <p role="alert" className="mt-6 text-[13px] text-danger">{connectionError}</p>}
+      {actionError && <p role="alert" className="mt-4 text-[13px] text-danger">{actionError}</p>}
       {failed && (
-        <Button variant="secondary" className="mt-6" onClick={onRestart}>
-          <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" /> Start a new edit
-        </Button>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {job.canRetry && (
+            <Button disabled={!!busy} onClick={() => act('retry')}>
+              <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" /> {busy === 'retry' ? 'Retrying…' : 'Retry'}
+            </Button>
+          )}
+          <Button variant="secondary" onClick={onRestart}>
+            {!job.canRetry && <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />} Start a new edit
+          </Button>
+        </div>
       )}
 
       <div className="mt-8">

@@ -8,21 +8,22 @@ reference's style and edits the whole footage that way. A chat assistant makes r
 Node 20+/Express server + React/Vite/Tailwind frontend (built to `web/dist`, served by Express). ffmpeg (Gyan full build
 locally, with the `whisper` filter) + whisper.cpp model. Claude Code CLI from `node_modules` runs per job. JSON files on disk.
 ```
-server/       index.js (routes) · auth.js (Google/guest sessions, guards) · users.js (users.json, free-edit quota)
+server/       transcribe.py (faster-whisper worker) · index.js (routes) · auth.js (Google/guest sessions, guards) · users.js (users.json, free-edit quota)
               worker.js (runs Claude, approval flow) · jobs.js (state, SSE) · media.js (transcripts, silences)
               assets.js + safefetch.js + providers/ (online media) · graphics.js (fallback graphic hook) · upload.js · cleanup.js
 server/bin/   network-blocking ffmpeg/ffprobe wrappers + koorpu-build (first on Claude's PATH)
-server/tools/ build.js: plan.json → captions.ass + one ffmpeg render
+server/tools/ build.js: plan.json → captions.ass + one ffmpeg render · graphics-engine.js: animated graphic templates
 prompts/      edit.md · finish.md · revise.md (replaceable)
 web/src/      App.jsx (router) · pages/ (SignIn, Studio, Account: edits/settings/legal) · components/ · lib/ (api, router, uploads)
-scripts/      access-test, auth-test, asset-safety-test, e2e-test, long-test, make-samples, make-test-media, login.ps1
+scripts/      access-test, auth-test, asset-safety-test, graphics-test, transcribe-test, transcribe-bench, e2e-test, long-test, make-samples, make-test-media, login.ps1
 Dockerfile, fly.toml, .dockerignore: production image (whisper-cli build, fonts, non-root) and Fly.io config
 ```
 
 ## Run
 Double-click `Start AI Koorpu.bat` (or `npm start`): builds the frontend, serves http://localhost:3000. Claude uses the
 sign-in saved in `.claude-home/` (`scripts/login.ps1`). Speech model at `models/ggml-base.bin` (git-ignored).
-Tests: `node scripts/access-test.js`, `node scripts/auth-test.js`, `node scripts/asset-safety-test.js` (network),
+Tests: `node scripts/access-test.js`, `node scripts/auth-test.js`, `node scripts/graphics-test.js` (renders all templates,
+writes `test-output/graphics-sheet.png`), `node scripts/asset-safety-test.js` (network),
 `npm test` (small real edit), `node scripts/long-test.js footage [internet approve|skip|manual]` (needs `make-test-media.js`).
 
 ## .env (local, current)
@@ -46,7 +47,19 @@ protected: server redirects to `/signin?next=…`; every jobs/upload/chat API re
   disabled with a note.
 
 ## Edit pipeline
-1. Server prep (`media.js`): word-level transcripts (ffmpeg whisper filter, or `whisper-cli` on Linux) + silence maps → `transcript/`.
+1. Server prep (`media.js`): each clip → 16 kHz mono WAV (parallel) → faster-whisper via `server/transcribe.py`, VAD on,
+   greedy, no temperature fallback. Auto device: **NVIDIA GPU → large-v3 float16** (this PC: RTX 4050; cuBLAS/cuDNN come
+   from the pip wheels nvidia-cublas-cu12 / nvidia-cudnn-cu12, DLL folders added at start-up); no GPU → **small int8 on
+   CPU**, cores/4 clips at a time × 2 threads, with anti-loop settings. Models only from the local Hugging Face cache
+   (offline at edit time; large-v3 and small are downloaded on this PC). Cached by file SHA-256 + engine in
+   `cache/transcripts/` (retries never re-transcribe; revisions never transcribe at all). Fallback when Python/model
+   missing (Docker image): ffmpeg whisper filter / `whisper-cli` on the same WAVs.
+   **Timing, 19 clips + reference (16.7 min of audio):** old (ffmpeg whisper, base, one at a time) 960 s; new (GPU large-v3)
+   216 s; cached re-run 5 s. Old base output for this Telugu footage was mixed-script junk; small on CPU is fast but also
+   poor for Telugu; large-v3 gives real Telugu. Batched GPU mode was 2x faster but dropped speech, so it is not used.
+   UI: "Transcribing N of M clips", done count, elapsed, time left; a log line every 10 s; after 3 min without log
+   activity the Studio shows a warning with Cancel / Retry (`POST /api/jobs/:id/cancel|retry`); failed edits get Retry.
+   Env: FW_DEVICE (auto|cuda|cpu), FW_GPU_MODEL (large-v3), FW_MODEL (small, CPU), FW_COMPUTE (int8), FW_GPU_WORKERS (2), FW_PYTHON.
 2. Claude with `prompts/edit.md`: analyses reference → `style_profile.json` (rules, never reference timestamps); reads
    transcripts; writes `plan.json` over the FULL footage (cuts, zoom punch-ins, captions, B-roll, sfx, grade). Reference
    never sets length; Output length option (footage / 60 / 90 / 180 s).
@@ -54,24 +67,30 @@ protected: server redirects to `/signin?next=…`; every jobs/upload/chat API re
    Openverse, NASA, Internet Archive; Pexels/Pixabay/Unsplash only with keys), top 3 + thumbnails → approval card
    (pick / skip / paste link, 10 min auto-skip) → safe download (SSRF guard, 50 MB, magic bytes + ffprobe, ffmpeg re-encode)
    → `assets/manifest.json` + `credits.txt`. Licences: PD, CC0, CC BY, CC BY-SA only.
-4. Unfilled requests → `graphics.js` `fallbackGraphic()` (**Graphics Engine hook**; today a text card).
+4. Unfilled requests → `graphics.js` `fallbackGraphic()` → a `graphic` source (a number in the request → `stat`, else `title`).
+   **Graphics Engine** (`server/tools/graphics-engine.js`): plan `broll.source` `{ "type": "graphic", "template": ... }` with
+   templates `title` (kicker/text/subtitle), `stat` (count-up value + label), `list` (title + up to 5 items), `lower-third`
+   (transparent name/role). Colours from `plan.graphics` theme {background, accent, color}; old `card` sources render as `title`.
+   Pure ffmpeg lavfi (moving gradient, eased drawtext/overlay), no network, works at 9:16, 1:1, 16:9.
 5. `prompts/finish.md` (resumed session) → `koorpu-build --render` → `output_v1.mp4`. Revisions: `prompts/revise.md`, max 5.
 
 ## DONE and verified
 Uploads (streamed, folder upload, limits 200 MB / 1 GB) · full edit on 25 s ref + 3.5 min raw (98 s output, style across
 whole timeline) · Output length limit (58 s on "Up to 60s") · chat revisions · online media Approve/Skip/user link/private-IP
 block (real runs) · asset safety suite · redesigned UI (1440/768/390) · access flow + guest mode (29 checks + browser) ·
-login/quota tests (18 checks) · Linux Docker image (whisper-cli, fonts, full edit inside container).
+login/quota tests (18 checks) · Graphics Engine (4 templates, 9:16 + 16:9, transparency, full koorpu-build render) · Linux Docker image (whisper-cli, fonts, full edit inside container).
 
 ## PARTLY done
-- Google sign-in: code + redirect tests done; **never completed a real Google login** (keys just added).
+- Google sign-in: keys active (server reports googleConfigured; Google shows "Sign in to continue to AI Koorpu" with the
+  localhost redirect, no client error). **The owner still has to finish one real login** (own Gmail as test user).
 - Fly.io: app `ai-koorpu` (region sin, 10 GB volume, SESSION_SECRET) deployed once; **stopped** (trial, no card, by choice);
   no ANTHROPIC_API_KEY/Google secrets on Fly. Live site not usable.
-- Graphics Engine: only the hook + text-card fallback.
+- Graphics Engine: core done; not yet seen in a real Claude edit choosing graphics itself (prompt documents it).
+  Ideas: icon/shape templates, Telugu font for graphic text (Arial has no Telugu glyphs), progress/timeline template.
 
 ## NOT started
-Graphics Engine core · Pro plan/payments (Pricing shows "Coming soon") · real email/contact on Terms/Privacy ·
-free public demo link (e.g. Cloudflare quick tunnel) · Telugu-accurate model (ggml-small).
+Pro plan/payments (Pricing shows "Coming soon") · real email/contact on Terms/Privacy ·
+free public demo link (e.g. Cloudflare quick tunnel) · Docker image has no faster-whisper (falls back to whisper-cli).
 
 ## Known bugs / caveats
 - Docker test container `koorpu-test` may still exist with a copy of the Claude credentials; Docker Desktop was stopped
@@ -80,11 +99,13 @@ free public demo link (e.g. Cloudflare quick tunnel) · Telugu-accurate model (g
 - `e2e-test.js` "plan.json written" check fails when run against a remote/container server (checks the local folder).
 - Not tested: 5th-revision limit in UI, dragging a real folder from Explorer, revision replies after the prompt rewording.
 - One job runs at a time (in-memory queue); a server restart marks running jobs as failed (they don't use up an edit).
+- `.claude/launch.json` has `app` (npm start, 3000) and `app-test` (new code on 3001, for tests while 3000 runs).
 - Large first-load fade-in animations look blank in headless screenshots (not a real-browser issue).
 
 ## Next 5 tasks (priority)
-1. Restart the app and test real Google sign-in locally (add your Gmail as a test user in the consent screen).
-2. Build the Graphics Engine core and plug it into `server/graphics.js` `fallbackGraphic()`.
+1. Owner: restart the app (close its window, double-click `Start AI Koorpu.bat`) so the Graphics Engine is live, then do one
+   real Google sign-in (add your Gmail as a test user in the consent screen first).
+2. Real edit where the reference has text/infographic B-roll: check Claude picks good `graphic` templates and theme.
 3. Free public demo link for judges (Cloudflare quick tunnel to the local server) + `DEMO_MODE=true` rehearsal.
 4. Clean-up: remove `koorpu-test` container; decide whether to delete the stopped Fly app; set `ASSET_CONTACT`.
-5. Demo rehearsal with real (Telugu) footage; consider `ggml-small.bin` for better Telugu transcripts.
+5. Demo rehearsal with real (Telugu) footage (transcripts now use large-v3 on the GPU).

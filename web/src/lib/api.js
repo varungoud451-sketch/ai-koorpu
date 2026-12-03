@@ -32,6 +32,8 @@ export const getJob = (id) => request('GET', `/api/jobs/${id}`);
 export const removeFile = (id, field, index) =>
   request('DELETE', `/api/drafts/${id}/files/${field}${field === 'footage' ? `/${index}` : ''}`);
 export const clearFootage = (id) => request('DELETE', `/api/drafts/${id}/files/footage`);
+export const cancelJob = (id) => request('POST', `/api/jobs/${id}/cancel`);
+export const retryJob = (id) => request('POST', `/api/jobs/${id}/retry`);
 export const sendChat = (id, message) => request('POST', `/api/jobs/${id}/chat`, { message });
 
 export const referenceUrl = (id) => `/api/jobs/${id}/reference`;

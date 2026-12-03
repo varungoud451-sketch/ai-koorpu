@@ -8,3 +8,9 @@ web/dist/
 models/
 users.json
 .session-secret
+
+# Transcript cache (by file hash)
+cache/
+
+# Test renders and benchmarks
+test-output/

@@ -73,8 +73,10 @@ function childEnv() {
   env.KOORPU_FFMPEG = config.ffmpegPath;
   env.KOORPU_FFPROBE = config.ffprobePath;
   env.KOORPU_NODE = process.execPath.replace(/\\/g, '/');
-  env.KOORPU_FONT_FILE = ffPath(config.fontFile);
-  env.KOORPU_FONTS_DIR = ffPath(config.fontsDir);
+  // Plain C:/... paths: Git Bash rewrites pre-escaped 'C\:/...' values as Unix path lists. build.js escapes them.
+  // Plain C:/... paths: Git Bash rewrites pre-escaped "C\:/..." values as Unix path lists. build.js escapes them.
+  env.KOORPU_FONT_FILE = String(config.fontFile).replace(/\\/g, '/');
+  env.KOORPU_FONTS_DIR = String(config.fontsDir).replace(/\\/g, '/');
   return env;
 }
 
@@ -124,6 +126,7 @@ export function runClaude(jobId, prompt, { resume } = {}) {
     let child;
     try {
       child = spawn(config.claudeBin, args, { cwd, env: childEnv(), windowsHide: true });
+      claudeChildren.set(jobId, child);
     } catch (err) {
       return resolve({ ok: false, error: `Could not start Claude Code: ${err.message}` });
     }
@@ -190,6 +193,7 @@ export function runClaude(jobId, prompt, { resume } = {}) {
     const finish = (code, err) => {
       if (settled) return;
       settled = true;
+      if (claudeChildren.get(jobId) === child) claudeChildren.delete(jobId);
       clearTimeout(timer);
       if (err) return resolve({ ok: false, error: `Could not start Claude Code: ${err.message}` });
       if (/not logged in|please run \/login|invalid api key/i.test(stderr + (finalResult || ''))) {
@@ -231,7 +235,7 @@ function outputLengthText(len) {
 function assetModeText(allowInternet) {
   if (!allowInternet) {
     return 'NOT allowed. Do not write asset_requests.json. For B-roll slots use cutaways from the raw footage, punch-ins, ' +
-      'or text cards (`broll.source.type`: "footage" or "card"). Complete Steps A-D and render.';
+      'or animated graphics (`broll.source.type`: "footage" or "graphic"). Complete Steps A-D and render.';
   }
   return [
     'Allowed WITH the user\'s approval. You still have NO internet access yourself; the server fetches approved files later.',
@@ -240,7 +244,7 @@ function assetModeText(allowInternet) {
     '  "purpose": "why it helps, in plain words", "start_time": <output seconds>, "duration": <seconds> }`.',
     '  Use simple, literal search phrases ("man stretching at office desk"), at most 12 requests, only where they truly help.',
     '  Write `[]` if nothing is needed.',
-    '- Also put those slots in `plan.json` `broll` with a fallback source (footage cutaway or card), so the plan works even with no assets.',
+    '- Also put those slots in `plan.json` `broll` with a fallback source (footage cutaway or graphic), so the plan works even with no assets.',
     '- Then STOP after Step C: do NOT render. Print `STAGE: awaiting_assets` and finish with one line saying how many assets you requested.',
   ].join('\n');
 }
@@ -282,19 +286,26 @@ export function startEdit(jobId) {
   return enqueue(async () => {
     const job = getJob(jobId);
     if (!job) return;
+    if (retrying.has(jobId) && !controllers.has(jobId)) retrying.delete(jobId);
     const dir = jobDir(jobId);
     updateJob(jobId, { status: 'running', assetSources: configuredSources() });
     advanceStage(jobId, 'preparing');
 
+    const controller = new AbortController();
+    controllers.set(jobId, controller);
     try {
       addLog(jobId, '▸ Preparing media (speech-to-text and pause detection)…');
-      const index = await prepareMedia(dir, job, (l) => {
-        addLog(jobId, l);
-        bumpProgress(jobId, STAGE_CEILING.preparing);
+      const start = STAGES_START.preparing;
+      const index = await prepareMedia(dir, job, (l) => addLog(jobId, l), {
+        signal: controller.signal,
+        // The bar moves with clips done (weighted by length) inside the "preparing" share of the scale.
+        onProgress: (p) => updateJob(jobId, { prep: p, progress: Math.max(getJob(jobId)?.progress ?? 0, Math.round(start + p.fraction * (STAGE_CEILING.preparing - start))) }),
       }).catch((err) => {
+        if (err.cancelled) throw err;
         addLog(jobId, `  ! media prep skipped: ${err.message}`);
         return null;
       });
+      updateJob(jobId, { prep: null });
       advanceStage(jobId, 'analysing_reference');
 
       const { allowInternet, outputLength } = job.options;
@@ -304,6 +315,7 @@ export function startEdit(jobId) {
         TRANSCRIPTS: transcriptsText(index),
       });
       const res = await runClaude(jobId, prompt);
+      if (controller.signal.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
       updateJob(jobId, { sessionId: res.sessionId || null });
 
       if (!allowInternet) return completeIfRendered(jobId, res);
@@ -342,10 +354,51 @@ export function startEdit(jobId) {
         answerApproval(jobId, false);
       }, config.approvalTimeoutMs));
     } catch (err) {
-      addLog(jobId, `✕ ${err.message}`);
-      updateJob(jobId, { status: 'error', error: err.message });
+      if (err.cancelled) {
+        addLog(jobId, '✕ Cancelled.');
+        if (!retrying.has(jobId)) updateJob(jobId, { status: 'error', error: 'Cancelled. Press Retry to start again (finished clips are not transcribed twice).', cancelled: true, prep: null });
+      } else {
+        addLog(jobId, `✕ ${err.message}`);
+        updateJob(jobId, { status: 'error', error: err.message, prep: null });
+      }
+    } finally {
+      controllers.delete(jobId);
     }
   });
+}
+
+// ---------- cancel / retry ----------
+const controllers = new Map(); // jobId → AbortController of the running first edit
+const STAGES_START = { preparing: 4 };
+const claudeChildren = new Map(); // jobId → running Claude Code process
+const retrying = new Set(); // jobs whose cancelled run must not overwrite the queued retry
+
+/** Stops a running first edit (speech-to-text or Claude). Returns false if there is nothing to stop. */
+export function cancelJob(jobId) {
+  const c = controllers.get(jobId);
+  if (!c) return false;
+  addLog(jobId, '▸ Cancelling…');
+  c.abort();
+  const child = claudeChildren.get(jobId);
+  if (child) killTree(child);
+  return true;
+}
+
+/**
+ * Starts a failed or stuck first edit again in the same folder (uploads and cached transcripts are kept).
+ * A running job is cancelled first; the new run waits in the queue behind it.
+ */
+export function retryJob(jobId) {
+  const job = getJob(jobId);
+  if (!job || job.version) return false; // only first edits that never finished
+  // Failed jobs, or a first edit that is running right now (stuck); never a job still waiting in the queue.
+  if (!(job.status === 'error' || (job.status === 'running' && controllers.has(jobId)))) return false;
+  if (cancelJob(jobId)) retrying.add(jobId);
+  for (const f of ['output.mp4', 'plan.json', 'asset_requests.json']) fs.rmSync(path.join(jobDir(jobId), f), { force: true });
+  updateJob(jobId, { status: 'queued', stage: 'queued', progress: 2, error: null, cancelled: false, sessionId: null, prep: null });
+  addLog(jobId, '▸ Retrying…');
+  startEdit(jobId);
+  return true;
 }
 
 /**
@@ -402,7 +455,7 @@ async function finishEdit(jobId, { manifest, fallbacks }, { inQueue } = {}) {
       ? `${manifest.length} approved asset(s) are available (use ONLY these files):\n${manifest.map((m) => `- ${m.id} (${m.type}): ${m.file}, for "${m.purpose || m.query}" at ~${m.start_time}s for ${m.duration}s`).join('\n')}`
       : 'No downloaded assets are available (the user skipped, or nothing usable was found).');
     if (fallbacks.length) {
-      parts.push(`These requested slots have no file. Fill each with this generated graphic as a broll "card" source (keep the timing):\n${fallbacks
+      parts.push(`These requested slots have no file. Fill each with this generated graphic as its broll source, exactly as given (keep the timing; plan.graphics sets its colours):\n${fallbacks
         .map((f) => `- ${f.id} at ~${f.start_time}s for ${f.duration}s: ${JSON.stringify(f.source)}`).join('\n')}`);
     }
     const summary = parts.join('\n\n');

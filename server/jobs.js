@@ -124,6 +124,12 @@ export function publicJob(job) {
     stageLabel: STAGES[STAGE_INDEX[stage]]?.label || stage,
     progress,
     error,
+    // Speech-to-text progress { done, total, fraction, elapsed, eta } while preparing, and when the log last moved
+    // (the UI warns after 3 minutes of silence).
+    prep: status === 'running' && stage === 'preparing' ? job.prep || null : null,
+    lastLogAt: (logs.get(id) || []).at(-1)?.t || null,
+    serverNow: Date.now(),
+    canRetry: !version && status === 'error',
     version,
     revisions,
     createdAt,

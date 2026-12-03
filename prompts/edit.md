@@ -92,15 +92,24 @@ Apply `style_profile.json` to the FULL raw content:
                 "position": "bottom", "marginV": 420, "wordsPerCaption": 2, "case": "upper", "animation": "pop",
                 "highlightMode": "active-word", "highlightWords": [] },
   "broll": [ { "at": 6.2, "duration": 2, "source": { "type": "footage", "clip": "footage/02_y.mp4", "in": 40.0 }, "mode": "full" },
-             { "at": 14.0, "duration": 1.8, "source": { "type": "card", "text": "STEP 1", "background": "#2347FF" } } ],
+             { "at": 14.0, "duration": 1.8, "source": { "type": "graphic", "template": "stat", "value": 70, "suffix": "%", "label": "of adults get back pain" } } ],
+  "graphics": { "background": "#0B1220", "accent": "#FFE14D", "color": "#FFFFFF" },
   "sfx": [ { "at": 6.2, "type": "whoosh" }, { "at": 14.0, "type": "pop" } ],
   "audio": { "lufs": -14, "music": "none available (no music file); keep speech clean" },
   "notes": "how the reference rules were applied"
 }
 ```
 - `highlightMode`: `active-word` (spoken word lights up) or `keywords` (only words in `highlightWords`).
-- `broll.source.type`: `footage` (a cutaway from any raw clip), `card` (text card), or `asset` (`{ "type": "asset", "id": "..." }`,
+- `broll.source.type`: `footage` (a cutaway from any raw clip), `graphic` (animated graphic, see below), or `asset` (`{ "type": "asset", "id": "..." }`,
   only for files listed in `assets/manifest.json`). `mode`: `full` or `pip`.
+- `graphic` templates (rendered locally by the Graphics Engine; text is plain, max ~60 characters):
+  - `title`: `text` (headline), optional `kicker` (small line above) and `subtitle` (below). For hooks, section titles, key terms.
+  - `stat`: `value` (a whole number counts up), optional `prefix`/`suffix` ("%", "x", "+"), `label`. For numbers the speaker says.
+  - `list`: `title` + `items` (up to 5, appear one by one, numbered). For steps, tips, symptoms.
+  - `lower-third`: `text` (name) + `subtitle` (role). Transparent: use `"mode": "full"` and it sits over the speaker.
+  Each may override `background`, `accent`, `color`. Set the plan-wide `graphics` theme from the reference's colours
+  so every graphic (including server fallbacks) matches the style. Use graphics where the reference uses text/infographic
+  B-roll; give list/stat graphics at least 2.5 s so the animation can finish.
 - `sfx.type`: `whoosh`, `pop` or `hit` (generated locally). There is no music library; never reuse the reference's audio.
 
 ## Step D — Render → `output.mp4`

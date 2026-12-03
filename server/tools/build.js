@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { buildGraphic } from './graphics-engine.js';
 
 const cwd = process.cwd();
 const die = (msg) => {
@@ -24,8 +25,10 @@ const readJson = (f, fallback) => {
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r3 = (n) => Math.round(n * 1000) / 1000;
 // Fonts come from the server (Windows fonts locally, Liberation/DejaVu on Linux). Already ffmpeg-escaped.
-const FONT_FILE = process.env.KOORPU_FONT_FILE || 'C\\:/Windows/Fonts/arialbd.ttf';
-const FONTS_DIR = process.env.KOORPU_FONTS_DIR || 'C\\:/Windows/Fonts';
+// Takes plain paths (C:/Windows/...) and escapes the drive colon for ffmpeg; already-escaped values stay as they are.
+const ffEsc = (p) => String(p).replace(/\\(?!:)/g, '/').replace(/^([A-Za-z]):/, '$1\\:');
+const FONT_FILE = ffEsc(process.env.KOORPU_FONT_FILE || 'C:/Windows/Fonts/arialbd.ttf');
+const FONTS_DIR = ffEsc(process.env.KOORPU_FONTS_DIR || 'C:/Windows/Fonts');
 const safeFilter = (f) => {
   const s = String(f || '').trim();
   if (/:\/\/|\bmovie\b|\bamovie\b|\bsendcmd\b|\bzmq\b/i.test(s)) die(`filter not allowed: ${s}`);
@@ -110,6 +113,7 @@ if (grade) {
 const manifest = readJson('assets/manifest.json', []);
 const broll = Array.isArray(plan.broll) ? plan.broll : [];
 const brollUsed = [];
+const graphicsUsed = [];
 broll.forEach((br, n) => {
   const at = num(br.at, NaN);
   const dur = Math.min(15, Math.max(0.3, num(br.duration, 2)));
@@ -134,20 +138,20 @@ broll.forEach((br, n) => {
     const file = insideJob(src.clip);
     idx = inputFor(file, ['-ss', String(r3(num(src.in, 0)))]);
     chain = `${cover}${num(src.zoom, 1) > 1 ? `,scale=${Math.round(W * src.zoom)}:-2,crop=${W}:${H}` : ''}`;
-  } else if (src.type === 'card') {
-    // Text card as B-roll (used when there are no images): solid colour + big centred text.
-    const text = String(src.text || '').replace(/[\\':%]/g, '').slice(0, 40);
-    const bg = /^#?[0-9a-f]{6}$/i.test(src.background || '') ? `0x${src.background.replace('#', '')}` : '0x0B1220';
-    idx = inputFor(`color=c=${bg}:s=${W}x${H}:r=${FPS}:d=${r3(dur + 0.5)}`, ['-f', 'lavfi']);
-    // Shrink long labels so they always fit inside the frame (Arial Bold averages ~0.6 em per character).
-    const fontsize = Math.round(Math.min(W / 9, (W * 0.84) / Math.max(1, text.length * 0.62)));
-    chain = `drawtext=fontfile='${FONT_FILE}':text='${text}':fontsize=${fontsize}:fontcolor=white:x=(w-tw)/2:y=(h-th)/2`;
+  } else if (src.type === 'graphic' || src.type === 'card') {
+    // Animated graphic from the Graphics Engine (a plain "card" is the engine's title template).
+    const g = buildGraphic(src.type === 'card' ? { ...src, template: 'title' } : src, { W, H, FPS, dur, font: FONT_FILE, theme: plan.graphics || {} });
+    // The graph goes inside render.filtergraph (not on the command line, where Git Bash would rewrite its paths).
+    lines.push(g.graph.replace(/\[(\w+)\]/g, (_, l) => `[g${n}_${l}]`));
+    idx = `g${n}_out0`;
+    chain = 'null';
+    graphicsUsed.push(g.template);
   } else {
     return;
   }
   const pip = br.mode === 'pip';
   const scaleP = pip ? `,scale=${Math.round(W * 0.42)}:-2` : '';
-  lines.push(`[${idx}:v]trim=duration=${r3(dur)},setpts=PTS-STARTPTS,fps=${FPS},${chain}${scaleP},format=yuva420p,fade=t=in:d=0.15:alpha=1,fade=t=out:st=${r3(dur - 0.15)}:d=0.15:alpha=1,setpts=PTS+${r3(at)}/TB[b${n}]`);
+  lines.push(`[${typeof idx === 'string' ? idx : `${idx}:v`}]trim=duration=${r3(dur)},setpts=PTS-STARTPTS,fps=${FPS},${chain}${scaleP},format=yuva420p,fade=t=in:d=0.15:alpha=1,fade=t=out:st=${r3(dur - 0.15)}:d=0.15:alpha=1,setpts=PTS+${r3(at)}/TB[b${n}]`);
   const pos = pip ? `x=W-w-${Math.round(W * 0.05)}:y=${Math.round(H * 0.12)}` : 'x=0:y=0';
   lines.push(`[${vlast}][b${n}]overlay=${pos}:enable='between(t,${r3(at)},${r3(at + dur)})':eof_action=pass[vb${n}]`);
   vlast = `vb${n}`;
@@ -194,7 +198,7 @@ const args = ['-y', '-hide_banner', '-v', 'error', '-stats', ...inputs.flatMap((
 fs.writeFileSync(path.join(cwd, 'render.cmd.txt'), `ffmpeg ${args.map((a) => (/[\s'|;]/.test(a) ? `"${a}"` : a)).join(' ')}\n`);
 
 console.log(`Output: ${W}x${H} @ ${FPS}fps, ${segments.length} segments, total ${total}s (${(total / 60).toFixed(1)} min)`);
-console.log(`Captions: ${captionCount} events · B-roll: ${brollUsed.length + broll.filter((b) => b.source?.type !== 'asset').length} · SFX: ${sfx.length}`);
+console.log(`Captions: ${captionCount} events · B-roll: ${brollUsed.length + broll.filter((b) => b.source?.type !== 'asset').length}${graphicsUsed.length ? ` (graphics: ${graphicsUsed.join(', ')})` : ''} · SFX: ${sfx.length}`);
 console.log('Timeline (output seconds):');
 for (const x of timeline.slice(0, 200)) console.log(`  ${x.outStart.toFixed(2)}-${x.outEnd.toFixed(2)}  ${x.clip} ${x.in}-${x.out}${x.seg.note ? `  (${x.seg.note})` : ''}`);
 fs.writeFileSync(path.join(cwd, 'timeline.json'), JSON.stringify({ total, segments: timeline.map(({ seg, ...x }) => x) }, null, 2));

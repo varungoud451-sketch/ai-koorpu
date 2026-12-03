@@ -119,7 +119,7 @@ const { manifest, fallbacks } = await downloadSelections(dir, options, {
   r1: { candidate: 1 }, r2: { candidate: 0 }, r3: { url: 'http://127.0.0.1:3000/api/health' }, r4: 'skip',
 }, { log: (l) => console.log('   ' + l) });
 check(manifest.length === 2 && manifest.every((m) => fs.existsSync(path.join(dir, m.file)) && m.license && m.creator && m.source_url && m.provider), 'manifest lists the 2 chosen files with licence, creator, source, provider');
-check(fallbacks.map((f) => f.id).join(',') === 'r3,r4' && fallbacks.every((f) => f.source.type === 'card'), 'blocked link + skipped request fall back to generated graphics', JSON.stringify(fallbacks.map((f) => f.source.text)));
+check(fallbacks.map((f) => f.id).join(',') === 'r3,r4' && fallbacks.every((f) => f.source.type === 'graphic'), 'blocked link + skipped request fall back to generated graphics', JSON.stringify(fallbacks.map((f) => f.source.text)));
 check(/Licence:/.test(fs.readFileSync(path.join(dir, 'credits.txt'), 'utf8')), 'credits.txt written');
 
 try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* OneDrive may hold a lock briefly */ }
