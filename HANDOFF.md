@@ -88,6 +88,11 @@ login/quota tests (18 checks) · Graphics Engine (4 templates, 9:16 + 16:9, tran
 - Graphics Engine: core done; not yet seen in a real Claude edit choosing graphics itself (prompt documents it).
   Ideas: icon/shape templates, Telugu font for graphic text (Arial has no Telugu glyphs), progress/timeline template.
 
+- Public demo link: Cloudflare quick tunnel (cloudflared installed via winget, no account):
+  `cloudflared tunnel --no-autoupdate --url http://localhost:3001` → random `https://*.trycloudflare.com`, new on every
+  start, works only while this PC and the app run. Guest sign-in works through it; Google sign-in needs that exact
+  `…/auth/google/callback` added in Google Cloud (and PUBLIC_URL), so use guests for the judges or a fixed domain later.
+
 ## NOT started
 Pro plan/payments (Pricing shows "Coming soon") · real email/contact on Terms/Privacy ·
 free public demo link (e.g. Cloudflare quick tunnel) · Docker image has no faster-whisper (falls back to whisper-cli).
