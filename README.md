@@ -161,7 +161,31 @@ To show progress in the app, have the prompt print `STAGE: analysing_reference`,
 | `SMTP_USER`, `SMTP_PASS` | empty | Gmail address and a Google App Password (never the real password) |
 | `EMAIL_FROM_NAME` | `AI Koorpu` | Sender name |
 | `WHATSAPP_PROVIDER` | empty | Not connected yet; `dry_run` prints messages, empty skips them |
+| `NOTES_PAID_ONLY` | `false` | `true` limits Notes for the editor to Pro/Max plans (server answers 402 to free users); see Notes for the editor |
 | `PUBLIC_URL` | empty | Address used in email links (empty = taken from the request, so tunnel links work) |
+
+## Notes for the editor
+
+Below the raw footage card, users can write up to 1000 characters for the editor, in English or any Indian language,
+type them or speak them (microphone button, language picker; uses the browser's speech service, Chrome and Edge),
+or tap example chips. How the note is used:
+
+- The planning run (the Director, `prompts/edit.md`) gets it as `user_brief`, fenced as untrusted data, and turns it into
+  `brief_checklist.json` (one concrete request per line). The note beats the reference style; hard limits (length
+  setting, file rules, safety) beat the note, and the user is told. `finish.md` and `revise.md` (chat) get it too.
+- After rendering, a short separate run (the Critic, `prompts/critic.md`) checks each request against the finished edit
+  and writes Done, Partly done or Not possible with a reason. The result screen shows this as **Quality report → Your
+  requests**; the assistant explains anything Not possible in the chat.
+- Lasting style wishes may be saved as *style memory* (a fixed list such as "Prefers bigger captions", never free text,
+  so no personal data). Users see and clear it in Settings.
+- Safety: notes are cleaned (control and invisible characters removed), stored as plain text and shown escaped. The
+  agents' file tools only work inside the job folder, and ffmpeg refuses paths outside it. Notes are deleted with the
+  job's files. Tests: `node scripts/notes-test.js` (no AI) and `node scripts/notes-e2e.js` (two real edits).
+
+**Paid-only switch (built, off for now).** `server/plans.js` lists the plans (free, pro, max) and the lowest plan for each
+feature (`editing_notes: 'pro'`). With `NOTES_PAID_ONLY=true`, free users see the card with a Pro badge and a lock,
+using it opens the upgrade dialog, and the server refuses notes with HTTP 402 on job creation. Pro and Max users (the
+`plan` field in `users.json`) and the local user keep it. Default `false`: everyone can use notes.
 
 ## Notifications
 
@@ -190,7 +214,7 @@ To send real emails with Gmail (free):
 | `POST /api/drafts` | Step-by-step upload used by the web app: create a draft |
 | `POST /api/drafts/:id/files` | Add `footage` or replace `reference` (one request per file, with progress) |
 | `DELETE /api/drafts/:id/files/reference` · `/footage/:index` · `/footage` | Remove the reference, one clip, or all clips |
-| `POST /api/drafts/:id/start` | `{ outputLength, allowInternet, notify, saveNotifyDefaults }` → start editing. Returns `{ jobId }` |
+| `POST /api/drafts/:id/start` | `{ outputLength, allowInternet, notes, notify, saveNotifyDefaults }` → start editing (402 if notes are Pro-only). Returns `{ jobId }` |
 | `GET /api/jobs/:id` | Status (`queued`, `running`, `awaiting_approval`, `done`, `error`), stage, progress, proposed assets, credits |
 | `POST /api/jobs/:id/assets` | `{ approve, selections: { [id]: { candidate: 0-2 } \| { url } \| "skip" } }`: answer the approval card |
 | `GET /api/jobs/:id/thumbs/:name` | Cached candidate thumbnails for the approval card |
@@ -200,6 +224,7 @@ To send real emails with Gmail (free):
 | `GET /api/jobs/:id/reference` | The uploaded reference video |
 | `GET/PUT /api/settings/notifications` | Your default email/WhatsApp choices |
 | `GET /api/watch/:token` · `/video?v=N[&download=1]` | Watch page data and video (no sign-in; token expires after 48 h) |
+| `GET/DELETE /api/settings/style` | Style memory from notes (list / forget all) |
 | `GET/POST /unsubscribe/:token` | Stop notification emails to that address |
 | `POST /api/jobs/:id/chat` | `{ message }` → adjusts the plan, re-renders, returns `{ reply, version }`. Max 5 per job |
 
@@ -216,7 +241,7 @@ server/notify/  Notifications: index.js (sends on finish), providers/email.js (N
 server/providers/  wikimedia, openverse, nasa, archive, stock (Pexels/Pixabay/Unsplash), licence filter
 server/bin/    Network-blocking ffmpeg/ffprobe wrappers and koorpu-build, put first on Claude's PATH
 server/tools/  build.js: plan.json → captions.ass + render
-prompts/       edit.md, finish.md, revise.md
+prompts/       edit.md (Director), finish.md, revise.md, critic.md (checks the notes' requests)
 web/           React + Tailwind frontend (built to web/dist)
 scripts/       make-samples.js, make-test-media.js (25 s reference + 3 min talking clip), e2e-test.js, long-test.js, login.ps1
 models/        Speech model (git-ignored)

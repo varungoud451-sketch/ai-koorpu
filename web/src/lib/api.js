@@ -12,6 +12,7 @@ async function request(method, url, body) {
     const err = new Error(data.error || `Request failed (${res.status}).`);
     err.status = res.status;
     err.code = data.code;
+    err.data = data;
     if (res.status === 401) window.dispatchEvent(new Event('koorpu:signed-out'));
     throw err;
   }
@@ -28,6 +29,8 @@ export const answerAssets = (id, approve, selections = {}) => request('POST', `/
 export const thumbUrl = (id, name) => `/api/jobs/${id}/thumbs/${name}`;
 export const creditsUrl = (id) => `/api/jobs/${id}/credits`;
 export const getConfig = () => request('GET', '/api/config');
+export const getStyleMemory = () => request('GET', '/api/settings/style');
+export const clearStyleMemory = () => request('DELETE', '/api/settings/style');
 export const getJob = (id) => request('GET', `/api/jobs/${id}`);
 export const removeFile = (id, field, index) =>
   request('DELETE', `/api/drafts/${id}/files/${field}${field === 'footage' ? `/${index}` : ''}`);

@@ -108,3 +108,32 @@ export function setNotifyPrefs(userId, prefs) {
   u.notify = prefs;
   save();
 }
+
+// Style memory: preference KEYS from server/notes.js STYLE_PREFS (never free text, so no personal data).
+// The local user's memory lives in memory only.
+const localStyle = { keys: [] };
+const styleOf = (userId) => (userId === LOCAL_USER.id ? localStyle : users[userId] || null);
+
+export const getStylePrefs = (userId) => [...(styleOf(userId)?.stylePrefs || styleOf(userId)?.keys || [])];
+
+export function addStylePrefs(userId, keys = []) {
+  const u = styleOf(userId);
+  if (!u || !keys.length) return;
+  const field = u === localStyle ? 'keys' : 'stylePrefs';
+  // Newest first; a preference and its opposite never both stay.
+  const opposite = { captions_bigger: 'captions_smaller', captions_smaller: 'captions_bigger', pacing_faster: 'pacing_slower', pacing_slower: 'pacing_faster', more_broll: 'less_broll', less_broll: 'more_broll' };
+  let list = (u[field] || []).filter((k) => !keys.includes(k) && !keys.includes(opposite[k]));
+  list = [...keys, ...list].slice(0, 10);
+  u[field] = list;
+  if (u !== localStyle) save();
+}
+
+export function clearStylePrefs(userId) {
+  const u = styleOf(userId);
+  if (!u) return;
+  if (u === localStyle) u.keys = [];
+  else {
+    delete u.stylePrefs;
+    save();
+  }
+}

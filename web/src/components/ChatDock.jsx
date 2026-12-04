@@ -113,7 +113,7 @@ export default function ChatDock({ open, onOpenChange, messages, onSend, canChat
                   <div key={i} className="flex animate-fade-up gap-2.5">
                     <LogoMark size={24} className="mt-0.5 shrink-0" />
                     <div
-                      className={`max-w-[85%] rounded-[16px] rounded-tl-[6px] border bg-white px-4 py-3 text-[14px] leading-relaxed shadow-[0_1px_2px_rgba(11,18,32,.04)] ${
+                      className={`max-w-[85%] rounded-[16px] rounded-tl-[6px] border bg-white px-4 py-3 text-[14px] leading-relaxed whitespace-pre-line shadow-[0_1px_2px_rgba(11,18,32,.04)] ${
                         m.error ? 'border-danger/30 text-[#9b2417]' : 'border-line text-ink'
                       }`}
                     >

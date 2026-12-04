@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { config, authRequired, demoMode, googleConfigured, isProduction } from './config.js';
 import { upsertGoogleUser, createGuestUser, getUser, LOCAL_USER, quotaFor } from './users.js';
+import { planOf, featuresFor } from './plans.js';
 
 const SESSION_COOKIE = 'koorpu_session';
 const STATE_COOKIE = 'koorpu_oauth_state';
@@ -134,6 +135,8 @@ export function authRoutes(app) {
       // With sign-in off, the local user can always use the Studio.
       canUseStudio: Boolean(req.user),
       quota: req.user ? quotaFor(req.user.id) : { limited: true, used: 0, left: config.freeEdits, limit: config.freeEdits },
+      plan: planOf(req.user),
+      features: featuresFor(req.user),
     });
   });
 

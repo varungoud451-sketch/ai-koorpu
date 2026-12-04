@@ -146,7 +146,11 @@ export function publicJob(job) {
     canRetry: !version && status === 'error',
     // Per-channel notification result (addresses masked), e.g. { email: { status: 'sent', to: 'a***@gmail.com' } }.
     notifications: job.notifications || null,
+    // The editing note (plain text) with the Director's checklist and the Critic's review:
+    // { text, checklist: [{ id, request, conflict }], review: [{ id, request, status, reason }], reviewing }.
+    brief: job.brief ? { text: job.brief.text, checklist: job.brief.checklist || null, review: job.brief.review || null, reviewing: Boolean(job.brief.reviewing) } : null,
     version,
+    outputSeconds: job.outputSeconds ?? null,
     revisions,
     createdAt,
     updatedAt,

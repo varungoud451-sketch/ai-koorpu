@@ -86,8 +86,16 @@ login/quota tests (18 checks) · Graphics Engine (4 templates, 9:16 + 16:9, tran
   email = Nodemailer/Gmail SMTP or dry_run; WhatsApp = stub that records "skipped: not set up yet"), HTML + text emails
   (ready + failed/refund), watch page `/v/<token>` (128-bit token, 48 h; jobs with a link kept 48 h), unsubscribe page,
   per-channel status on the job and result screen, rate limits (10/user/h, 5/address/h). Test: `node scripts/notify-test.js`.
+- Editing notes: Notes card (1000 chars, counter, chips, voice input in 10 Indian languages via the browser's Web
+  Speech API), Director checklist (`brief_checklist.json`), Critic run (`prompts/critic.md` → `brief_review.json`),
+  Quality report → Your requests on the result screen, assistant explains Not possible items, style memory (fixed keys,
+  Settings → Account), paid-only switch (`server/plans.js`, `NOTES_PAID_ONLY`, 402). Agents' Read/Edit limited to the job
+  folder (`Read(./**)`, `Edit(./**)`; verified outside reads/writes are refused) and `server/bin/guard.sh` blocks
+  outside paths. Tests: `scripts/notes-test.js` (57 checks), `scripts/notes-e2e.js` (real English + Telugu edits).
 
 ## PARTLY done
+- Critic checks only the first version; revisions don't re-run it (the report says "Checked on the first version").
+- Plans: no payments; set `"plan": "pro"` by hand in users.json to test a paid user.
 - Real email sending: code ready, **no SMTP credentials in .env yet** (owner must create a Google App Password, see
   README → Notifications). Then run `node scripts/notify-test.js --send-to <owner's Gmail>`.
 - WhatsApp: UI, consent, storage and status done; sending is a stub. Next phase plugs a provider into

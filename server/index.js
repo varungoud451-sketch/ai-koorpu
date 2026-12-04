@@ -9,7 +9,9 @@ import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from '.
 import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
-import { recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs } from './users.js';
+import { recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs, getStylePrefs, clearStylePrefs } from './users.js';
+import { featureAccess, PLANS } from './plans.js';
+import { cleanNote, STYLE_PREFS } from './notes.js';
 import { notifyStatusLine, channelModes } from './notify/index.js';
 import { readWatchToken, unsubscribe, resubscribe } from './notify/store.js';
 import { cleanPrefs, maskEmail } from './notify/validate.js';
@@ -89,6 +91,35 @@ app.post('/unsubscribe/:token', tokenRateLimit, unsubscribePage); // one-click u
 app.use('/api', (req, res, next) => (req.path === '/config' ? next() : requireUser(req, res, next)));
 
 // ---------- notification defaults (Settings → Notifications) ----------
+/**
+ * Editing notes from a start request. Cleans them (plain text) and enforces the paid-only switch on the server:
+ * returns the note text, or sends 400/402 and returns null.
+ */
+function notesFor(req, res, raw) {
+  const { text, error } = cleanNote(raw);
+  if (error) {
+    res.status(400).json({ error });
+    return null;
+  }
+  if (text) {
+    const access = featureAccess(req.user, 'editing_notes');
+    if (!access.allowed) {
+      res.status(402).json({ error: `Notes for the editor are part of the ${PLANS[access.requiredPlan].label} plan.`, feature: 'editing_notes', requiredPlan: access.requiredPlan });
+      return null;
+    }
+  }
+  return text;
+}
+
+// Style memory: preferences remembered from earlier notes (fixed labels only, never personal data).
+app.get('/api/settings/style', (req, res) => {
+  res.json({ prefs: getStylePrefs(req.user.id).map((key) => ({ key, label: STYLE_PREFS[key] })).filter((p) => p.label) });
+});
+app.delete('/api/settings/style', (req, res) => {
+  clearStylePrefs(req.user.id);
+  res.json({ prefs: [] });
+});
+
 app.get('/api/settings/notifications', (req, res) => {
   res.json({ prefs: getNotifyPrefs(req.user.id), accountEmail: req.user.kind === 'google' ? req.user.email || '' : '', guest: req.user.kind === 'guest', channels: channelModes() });
 });
@@ -128,7 +159,13 @@ app.post('/api/jobs', requireQuota, async (req, res) => {
   fs.mkdirSync(dir, { recursive: true });
   try {
     const { fields, ...files } = await receiveUpload(req, dir);
+    const notes = notesFor(req, res, fields.notes);
+    if (notes === null) {
+      fs.rm(dir, { recursive: true, force: true }, () => {});
+      return;
+    }
     createJob(id, files, 'queued', fields, req.user.id);
+    if (notes) updateJob(id, { brief: { text: notes, checklist: null, review: null } });
     recordStartedJob(req.user.id, id);
     startEdit(id);
     res.status(201).json({ jobId: id });
@@ -193,6 +230,8 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
   if (!job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
   if (!job.files.footage.length) return res.status(400).json({ error: 'Please add at least one raw footage clip.' });
+  const notes = notesFor(req, res, req.body?.notes);
+  if (notes === null) return;
   // Notification choices for this edit (validated; the phone number is kept only with WhatsApp consent).
   let notify = null;
   if (req.body?.notify) {
@@ -202,7 +241,7 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
     if (notify.email.enabled) resubscribe(notify.email.address);
     if (req.body.saveNotifyDefaults) setNotifyPrefs(req.user.id, notify);
   }
-  updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}), notify, baseUrl: requestBaseUrl(req) });
+  updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}), notify, baseUrl: requestBaseUrl(req), brief: notes ? { text: notes, checklist: null, review: null } : null });
   recordStartedJob(req.user.id, job.id);
   startEdit(job.id);
   res.json({ jobId: job.id });

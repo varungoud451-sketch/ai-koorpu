@@ -3,7 +3,7 @@ import { Film, Plus, LogOut, Clock } from 'lucide-react';
 import { Card, Label } from '../components/ui.jsx';
 import { Avatar } from '../components/Nav.jsx';
 import { navigate, queryParam, useLocation } from '../lib/router.jsx';
-import { getNotifySettings, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
+import { clearStyleMemory, getNotifySettings, getStyleMemory, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
 import { NotifyFields, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import { JOB_KEY } from './StudioPage.jsx';
 
@@ -143,6 +143,48 @@ function NotificationSettings() {
   );
 }
 
+/** Style preferences remembered from editing notes (fixed labels only) with a button to forget them. */
+function StyleMemoryCard() {
+  const [prefs, setPrefs] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    getStyleMemory().then((r) => setPrefs(r.prefs)).catch(() => setPrefs([]));
+  }, []);
+  return (
+    <Card className="p-6 sm:p-8">
+      <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">Style memory</h2>
+      <p className="mt-3 text-[14px] leading-relaxed text-muted">
+        Lasting style wishes from your notes for the editor, used as gentle hints in your next edits. Only general style
+        choices are saved, never what your videos are about or anything personal.
+      </p>
+      {prefs === null ? null : prefs.length ? (
+        <>
+          <ul className="mt-4 flex flex-wrap gap-2">
+            {prefs.map((p) => (
+              <li key={p.key} className="rounded-full border border-line bg-canvas px-3 py-1.5 text-[13px] text-ink">{p.label}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await clearStyleMemory().catch(() => {});
+              setPrefs([]);
+              setBusy(false);
+            }}
+            className="mt-4 text-[14px] font-medium text-blue underline-offset-4 hover:underline disabled:opacity-50"
+          >
+            Forget all
+          </button>
+        </>
+      ) : (
+        <p className="mt-4 text-[14px] text-faint">Nothing saved yet.</p>
+      )}
+    </Card>
+  );
+}
+
 const SETTINGS_TABS = [
   { key: 'account', label: 'Account' },
   { key: 'notifications', label: 'Notifications' },
@@ -192,7 +234,7 @@ export function SettingsPage({ me }) {
           <Card className="p-6 sm:p-8">
             <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">Plan and usage</h2>
             <div className="mt-5 flex items-center justify-between">
-              <p className="text-[17px] font-semibold text-ink">{guest ? 'Demo' : 'Free plan'}</p>
+              <p className="text-[17px] font-semibold text-ink">{guest ? 'Demo' : me?.plan === 'pro' ? 'Pro plan' : me?.plan === 'max' ? (user ? 'Max plan' : 'Local (all features)') : 'Free plan'}</p>
               <span className="rounded-full bg-blue-tint px-2.5 py-1 text-[12px] font-medium text-blue">Pro coming soon</span>
             </div>
             {me?.quota?.limited ? (
@@ -206,6 +248,7 @@ export function SettingsPage({ me }) {
               <p className="mt-2 text-[14px] text-muted">No limit while running locally without sign-in.</p>
             )}
           </Card>
+          <StyleMemoryCard />
           {user && (
             <button
               type="button"
@@ -242,6 +285,7 @@ const LEGAL = {
     body: [
       ['What we collect', 'If you sign in with Google, we store your name, email address and profile picture. Guest accounts store nothing personal.'],
       ['Your videos', 'Uploaded videos and finished edits are stored only to make your edit and are deleted automatically within 2 hours. If we email or WhatsApp you a link to your edit, the finished edit is kept until that link expires, 48 hours after it was sent, and then deleted.'],
+      ['Notes for the editor', 'Notes you write for the editor are used only to make that edit and its revisions. They are stored as plain text with the job and deleted together with its files. General style wishes from them (for example "prefers bigger captions") may be remembered to guide your next edits; you can see and clear them in Settings, and we never save personal details from your notes.'],
       ['Notifications', 'If you ask to be notified, we store the email address (and, only if you agree, the WhatsApp number) you give us and use it only to tell you when your edit is ready or did not finish. Every email has an unsubscribe link, and you can turn notifications off in Settings at any time. Watch links are private, random and expire after 48 hours.'],
       ['Processing', 'Your video is analysed by AI on our server to plan the edit. We don’t sell your data or use your videos for advertising.'],
       ['Cookies', 'We use one sign-in cookie to keep you logged in. No tracking or advertising cookies.'],

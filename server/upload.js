@@ -117,7 +117,8 @@ export function receiveUpload(req, dir, { existing = { reference: null, footage:
     // Small text fields (job options such as outputLength / allowInternet).
     const fields = {};
     bb.on('field', (name, value) => {
-      if (/^[a-zA-Z]{1,32}$/.test(name)) fields[name] = String(value).slice(0, 100);
+      // notes: the editing note (cleaned and length-checked in index.js); other fields are short options.
+      if (/^[a-zA-Z]{1,32}$/.test(name)) fields[name] = String(value).slice(0, name === 'notes' ? 4001 : 100);
     });
 
     bb.on('filesLimit', () => fail(new UploadError(`Upload at most ${MAX_FOOTAGE_FILES} footage files.`)));

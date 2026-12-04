@@ -7,6 +7,8 @@ import { OutOfEditsCard } from '../components/SignIn.jsx';
 import { useUploads } from '../lib/useUploads.js';
 import { useJob } from '../lib/useJob.js';
 import NotifyCard, { DEFAULT_PREFS, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
+import NotesCard from '../components/NotesCard.jsx';
+import UpgradeModal from '../components/UpgradeModal.jsx';
 import { getConfig, getNotifySettings, sendChat, startJob } from '../lib/api.js';
 
 export const JOB_KEY = 'koorpu:job';
@@ -30,6 +32,10 @@ export default function StudioPage({ me, refreshMe }) {
   const [notifyMeta, setNotifyMeta] = useState({ accountEmail: '', guest: false, whatsappReady: null });
   const [saveNotifyDefault, setSaveNotifyDefault] = useState(true);
   const [notifyTouched, setNotifyTouched] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const notesLocked = me?.features?.editing_notes?.allowed === false;
+  const closeUpgrade = useCallback(() => setUpgradeOpen(false), []);
 
   // Notification defaults from Settings (Google users: their Google email).
   useEffect(() => {
@@ -86,12 +92,17 @@ export default function StudioPage({ me, refreshMe }) {
     setStartError(null);
     try {
       const draftId = await uploads.getDraftId();
-      const { jobId: id } = await startJob(draftId, { ...options, notify: prefsPayload(notify), saveNotifyDefaults: saveNotifyDefault });
+      const { jobId: id } = await startJob(draftId, { ...options, notes: notesLocked ? '' : notes.trim(), notify: prefsPayload(notify), saveNotifyDefaults: saveNotifyDefault });
       setJobId(id);
+      setNotes('');
       refreshMe();
       scrollTop();
     } catch (err) {
       setStartError(err.message);
+      if (err.status === 402) {
+        setUpgradeOpen(true);
+        refreshMe();
+      }
     } finally {
       setStarting(false);
     }
@@ -121,6 +132,20 @@ export default function StudioPage({ me, refreshMe }) {
   };
 
   const hasResult = job?.version >= 1;
+
+  // The assistant explains any request from the notes that could not be done (once per edit).
+  const review = job?.brief?.review;
+  useEffect(() => {
+    if (!jobId || !review) return;
+    const key = `koorpu:brief-told:${jobId}`;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    const missed = review.filter((r) => r.status === 'not_possible');
+    if (!missed.length) return;
+    const lines = missed.map((r) => `• “${r.request}”: ${r.reason || 'not possible in this edit.'}`).join('\n');
+    setMessages((m) => [...m, { role: 'assistant', text: `I couldn’t do everything from your notes:\n${lines}\nTell me if you’d like something else instead.` }]);
+    setUnread(true);
+  }, [jobId, review]);
   useEffect(() => {
     if (hasResult) refreshMe();
   }, [hasResult, refreshMe]);
@@ -157,6 +182,7 @@ export default function StudioPage({ me, refreshMe }) {
           {!jobId && outOfEdits && <OutOfEditsCard limit={me.quota.limit} />}
           {!jobId && !outOfEdits && (
             <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} options={options} onOptionsChange={setOptions} sources={sources}
+              notesCard={<NotesCard value={notes} onChange={setNotes} locked={notesLocked} onLocked={() => setUpgradeOpen(true)} />}
               notifyCard={
                 <NotifyCard
                   value={notify}
@@ -179,6 +205,8 @@ export default function StudioPage({ me, refreshMe }) {
           {hasResult && <Result job={job} revising={revising} onRestart={restart} onOpenChat={() => openChat(true)} />}
         </div>
       </main>
+
+      <UpgradeModal open={upgradeOpen} onClose={closeUpgrade} />
 
       <ChatDock
         open={chatOpen}

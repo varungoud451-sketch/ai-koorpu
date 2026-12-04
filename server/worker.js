@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { config, PROMPTS_DIR, ROOT, ffPath } from './config.js';
-import { recordCompletedEdit } from './users.js';
+import { recordCompletedEdit, getStylePrefs, addStylePrefs } from './users.js';
+import { briefSection, styleMemorySection, cleanChecklist, cleanReview } from './notes.js';
 import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog, OUTPUT_LENGTHS } from './jobs.js';
 import { prepareMedia } from './media.js';
 import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, writeCredits, configuredSources } from './assets.js';
@@ -17,13 +18,15 @@ const ALLOWED_TOOLS = [
   'Bash(koorpu-build:*)',
   'Bash(mkdir:*)',
   'Bash(ls:*)',
-  'Read',
-  'Write',
-  'Edit',
-  'Glob',
-  'Grep',
+  // File tools are limited to the job folder (the agent's working directory). Glob/Grep are not pre-allowed:
+  // inside the folder they need no permission, and anywhere else headless mode refuses them.
+  'Read(./**)',
+  'Edit(./**)', // Edit rules also cover Write
   'TodoWrite',
 ];
+// The Critic only reads, looks at frames and writes its review.
+const CRITIC_TOOLS = ['Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(mkdir:*)', 'Bash(ls:*)', 'Read(./**)', 'Edit(./brief_review.json)'];
+const CRITIC_TIMEOUT_MS = 6 * 60 * 1000;
 const DISALLOWED_TOOLS = ['WebFetch', 'WebSearch', 'Task', 'NotebookEdit'];
 
 // Upper bound of auto-progress inside each stage, so the bar keeps moving without jumping ahead.
@@ -44,6 +47,7 @@ function buildPrompt(file, job, extra = {}) {
     FONT_FILE: ffPath(config.fontFile),
     REFERENCE: job.files.reference.path,
     FOOTAGE_LIST: job.files.footage.map((f) => `- ${f.path}`).join('\n'),
+    STYLE_MEMORY: styleMemorySection(job.owner ? getStylePrefs(job.owner) : []),
     ...extra,
   };
   let usedAny = false;
@@ -56,6 +60,10 @@ function buildPrompt(file, job, extra = {}) {
     text += `\n\n## Job files\nReference video: ${vars.REFERENCE}\nRaw footage:\n${vars.FOOTAGE_LIST}\n` +
       'Write plan.json and render output.mp4 in the current folder.\n';
   }
+  // The user's editing note goes in last, fenced as untrusted data (see server/notes.js).
+  const brief = briefSection(job.brief?.text || '');
+  if (text.includes('{{USER_BRIEF}}')) text = text.replaceAll('{{USER_BRIEF}}', brief);
+  else if (job.brief?.text) text += `\n\n## The user's notes\n${brief}\n`;
   return text;
 }
 
@@ -108,14 +116,14 @@ function stageFromTool(name, input = {}) {
 /**
  * Runs claude -p in the job folder. Resolves { ok, result, error }.
  */
-export function runClaude(jobId, prompt, { resume } = {}) {
+export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet = false, timeoutMs = config.jobTimeoutMs } = {}) {
   return new Promise((resolve) => {
     const cwd = jobDir(jobId);
     const args = [
       '-p',
       '--output-format', 'stream-json',
       '--verbose',
-      '--allowedTools', ...ALLOWED_TOOLS,
+      '--allowedTools', ...tools,
       '--disallowedTools', ...DISALLOWED_TOOLS,
     ];
     if (config.claudeModel) args.push('--model', config.claudeModel);
@@ -138,20 +146,21 @@ export function runClaude(jobId, prompt, { resume } = {}) {
     let settled = false;
 
     const timer = setTimeout(() => {
-      addLog(jobId, `✕ Timed out after ${config.jobTimeoutMs / 60000} minutes.`);
-      finalError = `The edit took longer than ${config.jobTimeoutMs / 60000} minutes and was stopped.`;
+      addLog(jobId, `✕ Timed out after ${timeoutMs / 60000} minutes.`);
+      finalError = `The edit took longer than ${timeoutMs / 60000} minutes and was stopped.`;
       killTree(child);
-    }, config.jobTimeoutMs);
+    }, timeoutMs);
 
     const handleEvent = (evt) => {
       if (evt.session_id) sessionId = evt.session_id;
       if (evt.type === 'assistant') {
         for (const block of evt.message?.content || []) {
           if (block.type === 'text' && block.text) {
-            for (const m of block.text.matchAll(/STAGE:\s*([a-z_]+)/gi)) advanceStage(jobId, m[1].toLowerCase());
+            if (!quiet) for (const m of block.text.matchAll(/STAGE:\s*([a-z_]+)/gi)) advanceStage(jobId, m[1].toLowerCase());
             block.text.split('\n').forEach((l) => addLog(jobId, l));
           } else if (block.type === 'tool_use') {
             addLog(jobId, summariseTool(block.name, block.input));
+            if (quiet) continue;
             const s = stageFromTool(block.name, block.input);
             if (s) advanceStage(jobId, s);
             const job = getJob(jobId);
@@ -273,12 +282,67 @@ async function completeIfRendered(jobId, res) {
     const done = updateJob(jobId, { status: 'done', progress: 100, version: 1, error: null, outputSeconds: Math.round(duration * 10) / 10 });
     // A free edit is used up only when an edit actually succeeds.
     if (done?.owner) recordCompletedEdit(done.owner, jobId);
+    await reviewBrief(jobId);
     return true;
   }
   const reason = res.error || 'The AI finished without producing output.mp4.';
   addLog(jobId, `✕ ${reason}`);
   updateJob(jobId, { status: 'error', error: reason });
   return false;
+}
+
+// ---------- editing notes: the Director's checklist and the Critic's review ----------
+
+/** Reads (once) the checklist the Director wrote for the user's note, cleans it, and remembers style preferences. */
+function loadChecklist(jobId) {
+  const job = getJob(jobId);
+  if (!job?.brief?.text || job.brief.checklist) return;
+  const file = path.join(jobDir(jobId), 'brief_checklist.json');
+  let raw = null;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    raw = null;
+  }
+  const { items, stylePrefs } = cleanChecklist(raw);
+  // Keep only the cleaned version on disk, so the Critic reads exactly what the user will see.
+  try {
+    fs.writeFileSync(file, JSON.stringify({ items }, null, 2));
+  } catch {}
+  if (job.owner && stylePrefs.length) addStylePrefs(job.owner, stylePrefs);
+  updateJob(jobId, { brief: { ...job.brief, checklist: items } });
+  addLog(jobId, items.length ? `▸ Your notes became ${items.length} request${items.length === 1 ? '' : 's'} to check.` : '  ! No checklist was written for your notes.');
+}
+
+/** The Critic: a short separate run that checks each request against the finished edit (Done / Partly / Not possible). */
+async function reviewBrief(jobId) {
+  loadChecklist(jobId);
+  const job = getJob(jobId);
+  const items = job?.brief?.checklist;
+  if (!items?.length) return;
+  const file = path.join(jobDir(jobId), 'brief_review.json');
+  fs.rmSync(file, { force: true });
+  updateJob(jobId, { brief: { ...job.brief, reviewing: true } });
+  addLog(jobId, '▸ Checking your requests against the finished edit…');
+  try {
+    const prompt = buildPrompt('critic.md', job, {
+      OUTPUT_SECONDS: String(job.outputSeconds ?? 'unknown'),
+      OUTPUT_LENGTH: outputLengthText(job.options?.outputLength),
+    });
+    await runClaude(jobId, prompt, { tools: CRITIC_TOOLS, quiet: true, timeoutMs: CRITIC_TIMEOUT_MS });
+  } catch (err) {
+    addLog(jobId, `  ! request check failed: ${err.message}`);
+  }
+  let raw = null;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    raw = null;
+  }
+  const review = cleanReview(raw, items);
+  updateJob(jobId, { brief: { ...getJob(jobId).brief, review, reviewing: false } });
+  const n = (s) => review.filter((r) => r.status === s).length;
+  addLog(jobId, `✓ Requests checked: ${n('done')} done, ${n('partly')} partly, ${n('not_possible')} not possible${n('unchecked') ? `, ${n('unchecked')} not checked` : ''}.`);
 }
 
 /** Step 1: transcribe, analyse, plan (and render unless internet assets may be requested). */
@@ -288,7 +352,8 @@ export function startEdit(jobId) {
     if (!job) return;
     if (retrying.has(jobId) && !controllers.has(jobId)) retrying.delete(jobId);
     const dir = jobDir(jobId);
-    updateJob(jobId, { status: 'running', assetSources: configuredSources() });
+    // A retry starts the notes' checklist and review afresh.
+    updateJob(jobId, { status: 'running', assetSources: configuredSources(), ...(job.brief ? { brief: { text: job.brief.text, checklist: null, review: null } } : {}) });
     advanceStage(jobId, 'preparing');
 
     const controller = new AbortController();
@@ -317,6 +382,7 @@ export function startEdit(jobId) {
       const res = await runClaude(jobId, prompt);
       if (controller.signal.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
       updateJob(jobId, { sessionId: res.sessionId || null });
+      loadChecklist(jobId);
 
       if (!allowInternet) return completeIfRendered(jobId, res);
 

@@ -13,6 +13,10 @@ Work quickly: aim to finish within about 5 minutes.
 ## Earlier requests
 {{HISTORY}}
 
+## The user's original notes for this edit
+{{USER_BRIEF}}
+Keep honouring them, but where the new request below conflicts with them, the new request wins.
+
 ## The user's request
 > {{MESSAGE}}
 

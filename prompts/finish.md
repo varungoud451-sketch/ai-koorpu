@@ -6,6 +6,9 @@ The user has answered the asset request. The server has placed the approved file
 
 {{ASSET_SUMMARY}}
 
+## The user's notes (still apply them; checklist in `brief_checklist.json`)
+{{USER_BRIEF}}
+
 ## Steps
 1. Read `assets/manifest.json`. Use ONLY files listed there. There is no internet access.
 2. `STAGE: planning` — update `plan.json`:

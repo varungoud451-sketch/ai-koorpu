@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Plus, Loader2, MessageCircle, Mail } from 'lucide-react';
+import { Download, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck } from 'lucide-react';
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
 import { creditsUrl, downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
 
@@ -55,6 +55,58 @@ export function NotifyStatus({ notifications }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const REQUEST_STATUS = {
+  done: { label: 'Done', Icon: CheckCircle2, cls: 'text-success', chip: 'bg-[#e8f6ef] text-success' },
+  partly: { label: 'Partly done', Icon: CircleDashed, cls: 'text-orange-ink', chip: 'bg-orange-tint text-orange-ink' },
+  not_possible: { label: 'Not possible', Icon: CircleSlash, cls: 'text-danger', chip: 'bg-danger-tint text-danger' },
+  unchecked: { label: 'Not checked', Icon: CircleHelp, cls: 'text-faint', chip: 'bg-canvas text-muted' },
+};
+
+/** Quality report → "Your requests": each request from the notes, checked against the edit by the Critic. All text is plain (React escapes it). */
+export function QualityReport({ brief }) {
+  const [showNote, setShowNote] = useState(false);
+  if (!brief?.text) return null;
+  const items = brief.review || (brief.checklist || []).map((c) => ({ ...c, status: null }));
+  return (
+    <section className="mt-8 rounded-[16px] border border-line px-5 py-5 sm:px-6" aria-labelledby="quality-title">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="quality-title" className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+          <ClipboardCheck size={17} strokeWidth={1.75} className="text-blue" aria-hidden="true" /> Quality report
+        </h3>
+        <button type="button" onClick={() => setShowNote((v) => !v)} aria-expanded={showNote} className="text-[13px] font-medium text-blue underline-offset-4 hover:underline">
+          {showNote ? 'Hide your notes' : 'Show your notes'}
+        </button>
+      </div>
+      {showNote && <p className="mt-3 rounded-[12px] bg-canvas px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{brief.text}</p>}
+      <h4 className="mt-4 text-[12px] font-semibold tracking-[0.06em] text-muted uppercase">Your requests</h4>
+      {brief.reviewing && (
+        <p className="mt-2 flex items-center gap-2 text-[13px] text-muted" aria-live="polite">
+          <Loader2 size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" /> Checking each request against your edit…
+        </p>
+      )}
+      {!items.length && !brief.reviewing && <p className="mt-2 text-[13px] text-muted">Your notes were used for this edit, but no separate requests were listed.</p>}
+      <ul className="mt-2 divide-y divide-line">
+        {items.map((r) => {
+          const st = REQUEST_STATUS[r.status];
+          return (
+            <li key={r.id} className="flex items-start gap-3 py-3">
+              {st ? <st.Icon size={18} strokeWidth={1.75} className={`mt-0.5 shrink-0 ${st.cls}`} aria-hidden="true" /> : <span className="mt-0.5 size-[18px] shrink-0 rounded-full border-2 border-line" aria-hidden="true" />}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{r.request}</p>
+                  {st && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.chip}`}>{st.label}</span>}
+                </div>
+                {(r.reason || r.conflict) && <p className="mt-0.5 text-[13px] leading-snug text-muted [overflow-wrap:anywhere]">{r.reason || r.conflict}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {brief.review && <p className="mt-1 text-[12px] text-faint">Checked on the first version. Ask for changes to fix anything that isn’t done.</p>}
+    </section>
   );
 }
 
@@ -135,6 +187,8 @@ export default function Result({ job, revising, onRestart, onOpenChat }) {
           <Plus size={17} strokeWidth={1.75} aria-hidden="true" /> Start a new edit
         </button>
       </div>
+
+      <QualityReport brief={job.brief} />
 
       {job.assets?.length > 0 && (
         <div className="mt-8 rounded-[14px] bg-canvas px-5 py-4">

@@ -29,6 +29,8 @@ export const config = {
   maxRevisions: 5,
   // Free edits per signed-in user (counted on the server).
   freeEdits: Number.isFinite(Number(process.env.FREE_EDITS)) && process.env.FREE_EDITS !== '' ? Number(process.env.FREE_EDITS) : 3,
+  // Editing notes for paid plans only (server/plans.js). Off by default so everyone can use notes during the hackathon.
+  notesPaidOnly: /^(1|true|yes)$/i.test(process.env.NOTES_PAID_ONLY || ''),
   // Google login. When GOOGLE_CLIENT_ID is empty (local use), login is off and everything runs as one local user.
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',
