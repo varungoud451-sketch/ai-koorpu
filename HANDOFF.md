@@ -80,7 +80,19 @@ whole timeline) · Output length limit (58 s on "Up to 60s") · chat revisions �
 block (real runs) · asset safety suite · redesigned UI (1440/768/390) · access flow + guest mode (29 checks + browser) ·
 login/quota tests (18 checks) · Graphics Engine (4 templates, 9:16 + 16:9, transparency, full koorpu-build render) · Linux Docker image (whisper-cli, fonts, full edit inside container).
 
+- Phase C1 email notifications (dry_run verified): Notify me card on the upload screen (email on by default, Google
+  address prefilled, guests must type one; WhatsApp off, +91 E.164 phone + consent tick, phone stored only with consent),
+  Settings → Notifications tab (defaults), `server/notify/` (provider interface `{channel, mode, configured, send}`:
+  email = Nodemailer/Gmail SMTP or dry_run; WhatsApp = stub that records "skipped: not set up yet"), HTML + text emails
+  (ready + failed/refund), watch page `/v/<token>` (128-bit token, 48 h; jobs with a link kept 48 h), unsubscribe page,
+  per-channel status on the job and result screen, rate limits (10/user/h, 5/address/h). Test: `node scripts/notify-test.js`.
+
 ## PARTLY done
+- Real email sending: code ready, **no SMTP credentials in .env yet** (owner must create a Google App Password, see
+  README → Notifications). Then run `node scripts/notify-test.js --send-to <owner's Gmail>`.
+- WhatsApp: UI, consent, storage and status done; sending is a stub. Next phase plugs a provider into
+  `server/notify/providers/whatsapp.js` (same interface; free options only).
+- Quality report: the email/watch page show its score only if `job.quality.score` exists; nothing sets it yet.
 - Google sign-in: keys active (server reports googleConfigured; Google shows "Sign in to continue to AI Koorpu" with the
   localhost redirect, no client error). **The owner still has to finish one real login** (own Gmail as test user).
 - Fly.io: app `ai-koorpu` (region sin, 10 GB volume, SESSION_SECRET) deployed once; **stopped** (trial, no card, by choice);
@@ -95,7 +107,7 @@ login/quota tests (18 checks) · Graphics Engine (4 templates, 9:16 + 16:9, tran
 
 ## NOT started
 Pro plan/payments (Pricing shows "Coming soon") · real email/contact on Terms/Privacy ·
-free public demo link (e.g. Cloudflare quick tunnel) · Docker image has no faster-whisper (falls back to whisper-cli).
+Docker image has no faster-whisper (falls back to whisper-cli).
 
 ## Known bugs / caveats
 - Docker test container `koorpu-test` may still exist with a copy of the Claude credentials; Docker Desktop was stopped
@@ -108,6 +120,7 @@ free public demo link (e.g. Cloudflare quick tunnel) · Docker image has no fast
 - Large first-load fade-in animations look blank in headless screenshots (not a real-browser issue).
 
 ## Next 5 tasks (priority)
+0. Owner: create a Google App Password and put it in .env (README → Notifications), then one real notify-test send.
 1. Owner: restart the app (close its window, double-click `Start AI Koorpu.bat`) so the Graphics Engine is live, then do one
    real Google sign-in (add your Gmail as a test user in the consent screen first).
 2. Real edit where the reference has text/infographic B-roll: check Claude picks good `graphic` templates and theme.

@@ -5,6 +5,7 @@ import { HowItWorks, Pricing, Footer } from './components/Sections.jsx';
 import SignInPage from './pages/SignInPage.jsx';
 import StudioPage from './pages/StudioPage.jsx';
 import { EditsPage, SettingsPage, LegalPage } from './pages/AccountPages.jsx';
+import WatchPage from './pages/WatchPage.jsx';
 import { getMe } from './lib/api.js';
 import { navigate, queryParam, useLocation } from './lib/router.jsx';
 
@@ -67,6 +68,7 @@ export default function App() {
   else if (path === '/studio') page = <StudioPage me={me} refreshMe={refreshMe} />;
   else if (path === '/edits') page = <EditsPage />;
   else if (path === '/settings') page = <SettingsPage me={me} />;
+  else if (/^\/v\/[A-Za-z0-9_-]{10,64}$/.test(path)) page = <WatchPage token={path.slice(3)} />;
   else if (path === '/terms') page = <LegalPage kind="terms" />;
   else if (path === '/privacy') page = <LegalPage kind="privacy" />;
   else page = <HomePage onStart={onStart} />;

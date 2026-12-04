@@ -86,3 +86,25 @@ export function quotaFor(userId) {
   const used = editsUsed(userId);
   return { limited: true, used, left: Math.max(0, config.freeEdits - used), limit: config.freeEdits };
 }
+
+/**
+ * Saved notification defaults (Settings → Notifications). Signed-in Google users default to their Google email;
+ * guests and the local user start with an empty address. WhatsApp is off unless the user turned it on with consent.
+ */
+export function getNotifyPrefs(userId) {
+  const u = users[userId];
+  const saved = u?.notify;
+  const accountEmail = u?.kind === 'google' ? u.email || '' : '';
+  return {
+    email: { enabled: saved?.email?.enabled ?? true, address: saved?.email?.address || accountEmail },
+    whatsapp: { enabled: false, phone: '', consent: false, consentAt: null, ...(saved?.whatsapp || {}) },
+  };
+}
+
+/** prefs must already be validated (notify/validate.js cleanPrefs). The local user's choices are kept in memory only. */
+export function setNotifyPrefs(userId, prefs) {
+  const u = users[userId];
+  if (!u) return;
+  u.notify = prefs;
+  save();
+}

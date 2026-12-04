@@ -14,3 +14,4 @@ cache/
 
 # Test renders and benchmarks
 test-output/
+notify.json

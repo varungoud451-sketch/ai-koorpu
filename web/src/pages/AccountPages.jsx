@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Film, Plus, LogOut, Clock } from 'lucide-react';
 import { Card, Label } from '../components/ui.jsx';
 import { Avatar } from '../components/Nav.jsx';
-import { navigate } from '../lib/router.jsx';
-import { listJobs, signOut } from '../lib/api.js';
+import { navigate, queryParam, useLocation } from '../lib/router.jsx';
+import { getNotifySettings, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
+import { NotifyFields, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import { JOB_KEY } from './StudioPage.jsx';
 
 function PageHeader({ eyebrow, title, children }) {
@@ -87,13 +88,92 @@ export function EditsPage() {
   );
 }
 
+function NotificationSettings() {
+  const [prefs, setPrefs] = useState(null);
+  const [meta, setMeta] = useState({});
+  const [state, setState] = useState({ saving: false, saved: false, error: '' });
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    getNotifySettings()
+      .then((s) => {
+        setPrefs(prefsFromServer(s.prefs));
+        setMeta({ accountEmail: s.accountEmail, guest: s.guest, whatsappReady: s.channels?.whatsapp !== 'none' });
+      })
+      .catch((e) => setState((x) => ({ ...x, error: e.message })));
+  }, []);
+  const save = async () => {
+    setTouched(true);
+    if (Object.keys(prefsErrors(prefs)).length) return;
+    setState({ saving: true, saved: false, error: '' });
+    try {
+      const r = await saveNotifySettings(prefsPayload(prefs));
+      setPrefs(prefsFromServer(r.prefs));
+      setState({ saving: false, saved: true, error: '' });
+    } catch (e) {
+      setState({ saving: false, saved: false, error: e.message });
+    }
+  };
+  if (!prefs) return <Card className="p-6 sm:p-8"><p className="text-[14px] text-muted">{state.error || 'Loading…'}</p></Card>;
+  return (
+    <Card className="p-6 sm:p-8">
+      <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">When an edit is ready</h2>
+      <p className="mt-2 mb-7 text-[14px] text-muted">Your defaults for new edits. You can still change them on the upload screen.</p>
+      <NotifyFields
+        value={prefs}
+        onChange={(v) => {
+          setPrefs(v);
+          setState((x) => ({ ...x, saved: false }));
+        }}
+        showErrors={touched}
+        accountEmail={meta.accountEmail}
+        guest={meta.guest}
+        whatsappReady={meta.whatsappReady}
+      />
+      <div className="mt-8 flex flex-wrap items-center gap-4">
+        <button type="button" onClick={save} disabled={state.saving} className="btn-primary inline-flex h-11 items-center rounded-[12px] px-5 text-[14px] font-medium">
+          {state.saving ? 'Saving…' : 'Save notification settings'}
+        </button>
+        <p className="text-[13px]" aria-live="polite">
+          {state.saved && <span className="text-success">Saved.</span>}
+          {state.error && <span className="text-danger">{state.error}</span>}
+        </p>
+      </div>
+      {meta.guest && <p className="mt-4 text-[12px] text-faint">Guest settings last until you close the browser.</p>}
+    </Card>
+  );
+}
+
+const SETTINGS_TABS = [
+  { key: 'account', label: 'Account' },
+  { key: 'notifications', label: 'Notifications' },
+];
+
 export function SettingsPage({ me }) {
   const user = me?.user;
   const guest = user?.kind === 'guest';
+  const { search } = useLocation();
+  const tab = queryParam(search, 'tab') === 'notifications' ? 'notifications' : 'account';
   return (
     <main className="min-h-[calc(100vh-4rem)] bg-canvas py-14 sm:py-20">
       <div className="mx-auto max-w-[760px] px-5 sm:px-8">
         <PageHeader eyebrow="Settings" title="Your account" />
+        <div role="tablist" aria-label="Settings" className="mb-6 inline-flex gap-1 rounded-[14px] border border-line bg-white p-1">
+          {SETTINGS_TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              onClick={() => navigate(t.key === 'account' ? '/settings' : '/settings?tab=notifications', { replace: true })}
+              className={`h-10 rounded-[10px] px-4 text-[14px] font-medium transition-colors ${tab === t.key ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'notifications' ? (
+          <NotificationSettings />
+        ) : (
         <div className="space-y-6">
           <Card className="p-6 sm:p-8">
             <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">Profile</h2>
@@ -140,6 +220,7 @@ export function SettingsPage({ me }) {
             </button>
           )}
         </div>
+        )}
       </div>
     </main>
   );
@@ -160,7 +241,8 @@ const LEGAL = {
     title: 'Privacy policy',
     body: [
       ['What we collect', 'If you sign in with Google, we store your name, email address and profile picture. Guest accounts store nothing personal.'],
-      ['Your videos', 'Uploaded videos and finished edits are stored only to make your edit and are deleted automatically within 2 hours.'],
+      ['Your videos', 'Uploaded videos and finished edits are stored only to make your edit and are deleted automatically within 2 hours. If we email or WhatsApp you a link to your edit, the finished edit is kept until that link expires, 48 hours after it was sent, and then deleted.'],
+      ['Notifications', 'If you ask to be notified, we store the email address (and, only if you agree, the WhatsApp number) you give us and use it only to tell you when your edit is ready or did not finish. Every email has an unsubscribe link, and you can turn notifications off in Settings at any time. Watch links are private, random and expire after 48 hours.'],
       ['Processing', 'Your video is analysed by AI on our server to plan the edit. We don’t sell your data or use your videos for advertising.'],
       ['Cookies', 'We use one sign-in cookie to keep you logged in. No tracking or advertising cookies.'],
       ['Contact', 'Questions or deletion requests: contact the AI Koorpu team.'],

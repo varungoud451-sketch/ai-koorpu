@@ -39,7 +39,7 @@ function Segmented({ value, onChange, labelId }) {
   );
 }
 
-function Toggle({ checked, onChange, labelledBy, describedBy }) {
+export function Toggle({ checked, onChange, labelledBy, describedBy }) {
   return (
     <button
       type="button"

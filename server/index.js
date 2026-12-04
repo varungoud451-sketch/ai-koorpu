@@ -9,7 +9,10 @@ import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from '.
 import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
-import { recordStartedJob, listUserJobs } from './users.js';
+import { recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs } from './users.js';
+import { notifyStatusLine, channelModes } from './notify/index.js';
+import { readWatchToken, unsubscribe, resubscribe } from './notify/store.js';
+import { cleanPrefs, maskEmail } from './notify/validate.js';
 
 const app = express();
 app.set('trust proxy', true); // behind the host's HTTPS proxy
@@ -30,8 +33,80 @@ if (isProduction && !authEnabled) {
     req.path === '/config' ? next() : res.status(503).json({ error: 'Sign-in is not set up on this server yet. Please try again later.' }));
 }
 
+// ---------- public, token-based: the watch page and unsubscribe links from notification emails ----------
+// The 128-bit random token is the only key; it expires after 48 hours. Rate-limited per IP to stop token guessing.
+const tokenHits = new Map();
+function tokenRateLimit(req, res, next) {
+  const now = Date.now();
+  const k = req.ip;
+  const hits = (tokenHits.get(k) || []).filter((t) => now - t < 60000);
+  hits.push(now);
+  tokenHits.set(k, hits);
+  if (tokenHits.size > 5000) tokenHits.clear();
+  if (hits.length > 120) return res.status(429).json({ error: 'Too many requests. Please wait a minute.' });
+  next();
+}
+function withWatch(req, res, next) {
+  const w = readWatchToken(req.params.token);
+  const job = w && getJob(w.jobId);
+  if (!job || job.version < 1) return res.status(404).json({ error: 'This link has expired or is not valid.' });
+  req.job = job;
+  req.watch = w;
+  next();
+}
+app.get('/api/watch/:token', tokenRateLimit, withWatch, (req, res) => {
+  const { job, watch } = req;
+  res.json({
+    version: job.version,
+    versions: Array.from({ length: job.version }, (_, i) => i + 1).filter((v) => fs.existsSync(path.join(jobDir(job.id), `output_v${v}.mp4`))),
+    outputSeconds: job.outputSeconds || null,
+    expiresAt: watch.exp,
+    jobId: job.id, // lets "Request changes" open this job's chat after the owner signs in (the job stays owner-only)
+    qualityScore: Number.isFinite(job.quality?.score) ? job.quality.score : null,
+  });
+});
+app.get('/api/watch/:token/video', tokenRateLimit, withWatch, (req, res) => {
+  const v = Number(req.query.v) || req.job.version;
+  const file = path.join(jobDir(req.job.id), `output_v${v}.mp4`);
+  if (!Number.isInteger(v) || v < 1 || v > req.job.version || !fs.existsSync(file)) return res.status(404).json({ error: 'Not found.' });
+  res.set('Cache-Control', 'private, no-store');
+  if (req.query.download) return res.download(file, `ai-koorpu-edit-v${v}.mp4`);
+  res.sendFile(file);
+});
+function unsubscribePage(req, res) {
+  const address = unsubscribe(req.params.token);
+  const body = address
+    ? `<h1>You're unsubscribed</h1><p>We won't email ${maskEmail(address)} about edits any more. You can turn emails back on in Settings → Notifications.</p>`
+    : '<h1>Link not valid</h1><p>This unsubscribe link is not valid. You can turn emails off in Settings → Notifications.</p>';
+  res.status(address ? 200 : 404).type('html').send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe · AI Koorpu</title></head>
+<body style="margin:0;background:#F7F4F0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0B1220"><main style="max-width:480px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #ECE7E1;border-radius:16px">
+${body}<p><a href="/" style="color:#2347FF;font-weight:600;text-decoration:none">Go to AI Koorpu</a></p></main></body></html>`);
+}
+app.get('/unsubscribe/:token', tokenRateLimit, unsubscribePage);
+app.post('/unsubscribe/:token', tokenRateLimit, unsubscribePage); // one-click unsubscribe (List-Unsubscribe-Post)
+
 // Everything below under /api needs a signed-in user (or the local user when login is off).
 app.use('/api', (req, res, next) => (req.path === '/config' ? next() : requireUser(req, res, next)));
+
+// ---------- notification defaults (Settings → Notifications) ----------
+app.get('/api/settings/notifications', (req, res) => {
+  res.json({ prefs: getNotifyPrefs(req.user.id), accountEmail: req.user.kind === 'google' ? req.user.email || '' : '', guest: req.user.kind === 'guest', channels: channelModes() });
+});
+app.put('/api/settings/notifications', (req, res) => {
+  const { value, error } = cleanPrefs(req.body || {}, { requireEmail: true });
+  if (error) return res.status(400).json({ error });
+  setNotifyPrefs(req.user.id, value);
+  if (value.email.enabled && value.email.address) resubscribe(value.email.address);
+  res.json({ prefs: getNotifyPrefs(req.user.id) });
+});
+
+/** The address links in emails should use: PUBLIC_URL, else the host the user is on (e.g. the tunnel URL). */
+function requestBaseUrl(req) {
+  if (config.publicUrl) return config.publicUrl;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+  return /^[A-Za-z0-9.-]+(:\d+)?$/.test(host) && /^https?$/.test(proto) ? `${proto}://${host}` : null;
+}
 
 // Look up the job for any /api/jobs/:id route. Only its owner may see or change it.
 function withJob(req, res, next) {
@@ -118,7 +193,16 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
   if (!job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
   if (!job.files.footage.length) return res.status(400).json({ error: 'Please add at least one raw footage clip.' });
-  updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}) });
+  // Notification choices for this edit (validated; the phone number is kept only with WhatsApp consent).
+  let notify = null;
+  if (req.body?.notify) {
+    const { value, error } = cleanPrefs(req.body.notify, { requireEmail: true });
+    if (error) return res.status(400).json({ error });
+    notify = value;
+    if (notify.email.enabled) resubscribe(notify.email.address);
+    if (req.body.saveNotifyDefaults) setNotifyPrefs(req.user.id, notify);
+  }
+  updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}), notify, baseUrl: requestBaseUrl(req) });
   recordStartedJob(req.user.id, job.id);
   startEdit(job.id);
   res.json({ jobId: job.id });
@@ -261,6 +345,7 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`AI Koorpu running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
   console.log(`Claude Code: ${config.claudeBin}`);
   console.log(`Sign-in required: ${authEnabled ? 'yes' : 'no (single local user)'} · Google: ${googleConfigured ? `configured (redirect ${config.publicUrl || `http://localhost:${config.port}`}/auth/google/callback)` : 'not configured'} · Demo guests: ${demoMode ? 'on' : 'off'}`);
+  console.log(`Notifications: ${notifyStatusLine()}`);
   if (isProduction && !authEnabled) console.warn('WARNING: production with AUTH_REQUIRED off. The API is disabled until sign-in is turned on.');
   startCleanup();
 });

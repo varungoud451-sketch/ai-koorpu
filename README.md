@@ -155,7 +155,31 @@ To show progress in the app, have the prompt print `STAGE: analysing_reference`,
 | `WHISPER_MODEL` | `models/ggml-base.bin` | Speech-to-text model |
 | `WHISPER_LANGUAGE` | `auto` | Speech language (`en`, `te`, `hi`, …) |
 | `JOB_TIMEOUT_MIN` | `15` | Stop each Claude run after this many minutes |
-| `JOB_TTL_HOURS` | `2` | Delete job folders after this many hours |
+| `JOB_TTL_HOURS` | `2` | Delete job folders after this many hours (48 h for jobs that sent a watch link) |
+| `EMAIL_PROVIDER` | `dry_run` | `smtp` sends real emails; `dry_run` prints them in the server log |
+| `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `465` | Mail server |
+| `SMTP_USER`, `SMTP_PASS` | empty | Gmail address and a Google App Password (never the real password) |
+| `EMAIL_FROM_NAME` | `AI Koorpu` | Sender name |
+| `WHATSAPP_PROVIDER` | empty | Not connected yet; `dry_run` prints messages, empty skips them |
+| `PUBLIC_URL` | empty | Address used in email links (empty = taken from the request, so tunnel links work) |
+
+## Notifications
+
+On the upload screen, **Notify me** sends an email when the edit is ready (on by default; Google accounts get their
+address prefilled, guests type one). WhatsApp can be switched on with a phone number (+country code) and a consent tick;
+the number is stored only with consent. The email has a **Watch your edit** button to `/v/<token>` (a private page with
+the player, Download and Request changes), the Quality score when there is one, and an unsubscribe link. Links expire
+after 48 hours, and jobs that sent a link are kept 48 hours instead of 2. If an edit fails, a short email says so and
+that the edit was refunded. Email and WhatsApp are sent independently; the result screen shows what happened
+("Email sent to a***@gmail.com"). Limits: 10 messages per user and 5 per address per hour.
+
+To send real emails with Gmail (free):
+
+1. Turn on 2-Step Verification for your Google account (myaccount.google.com → Security).
+2. Open myaccount.google.com/apppasswords, type the name `AI Koorpu` and click Create.
+3. Copy the 16-character password into `.env` as `SMTP_PASS` (no spaces), set `SMTP_USER` to your Gmail address
+   and `EMAIL_PROVIDER=smtp`.
+4. Restart the app. The startup line should say `Notifications: Email: smtp`.
 
 ## API
 
@@ -166,7 +190,7 @@ To show progress in the app, have the prompt print `STAGE: analysing_reference`,
 | `POST /api/drafts` | Step-by-step upload used by the web app: create a draft |
 | `POST /api/drafts/:id/files` | Add `footage` or replace `reference` (one request per file, with progress) |
 | `DELETE /api/drafts/:id/files/reference` · `/footage/:index` · `/footage` | Remove the reference, one clip, or all clips |
-| `POST /api/drafts/:id/start` | `{ outputLength, allowInternet }` → start editing. Returns `{ jobId }` |
+| `POST /api/drafts/:id/start` | `{ outputLength, allowInternet, notify, saveNotifyDefaults }` → start editing. Returns `{ jobId }` |
 | `GET /api/jobs/:id` | Status (`queued`, `running`, `awaiting_approval`, `done`, `error`), stage, progress, proposed assets, credits |
 | `POST /api/jobs/:id/assets` | `{ approve, selections: { [id]: { candidate: 0-2 } \| { url } \| "skip" } }`: answer the approval card |
 | `GET /api/jobs/:id/thumbs/:name` | Cached candidate thumbnails for the approval card |
@@ -174,6 +198,9 @@ To show progress in the app, have the prompt print `STAGE: analysing_reference`,
 | `GET /api/jobs/:id/events` | Server-Sent Events: `status` and live `log` lines |
 | `GET /api/jobs/:id/result?v=N` | Download version N (latest by default). `&inline=1` to play in the browser |
 | `GET /api/jobs/:id/reference` | The uploaded reference video |
+| `GET/PUT /api/settings/notifications` | Your default email/WhatsApp choices |
+| `GET /api/watch/:token` · `/video?v=N[&download=1]` | Watch page data and video (no sign-in; token expires after 48 h) |
+| `GET/POST /unsubscribe/:token` | Stop notification emails to that address |
 | `POST /api/jobs/:id/chat` | `{ message }` → adjusts the plan, re-renders, returns `{ reply, version }`. Max 5 per job |
 
 Uploads stream straight to disk. One Claude run happens at a time; others wait in a queue (a job waiting for
@@ -184,6 +211,8 @@ approval does not hold the queue).
 ```
 server/        Express API: upload.js, worker.js (runs Claude), jobs.js, media.js (transcripts), assets.js (search, download, verify),
                safefetch.js (SSRF-safe HTTP), graphics.js (fallback graphics), cleanup.js
+server/notify/  Notifications: index.js (sends on finish), providers/email.js (Nodemailer), providers/whatsapp.js (stub),
+               templates.js (HTML + text), store.js (watch/unsubscribe tokens, rate limits), validate.js
 server/providers/  wikimedia, openverse, nasa, archive, stock (Pexels/Pixabay/Unsplash), licence filter
 server/bin/    Network-blocking ffmpeg/ffprobe wrappers and koorpu-build, put first on Claude's PATH
 server/tools/  build.js: plan.json → captions.ass + render
@@ -209,3 +238,6 @@ running) runs a real edit and checks the output is longer than the reference. Ad
 `internet skip` to test the approval flow, or replace `footage` with `60`, `90` or `180` to test a length limit.
 `npm test` runs the quick upload checks and a small edit. `node scripts/asset-safety-test.js` checks blocked URLs and private IPs,
 redirects, the timeout, size and type checks, the licence filter, and provider failover, using real network calls.
+`node scripts/notify-test.js` checks notifications in dry-run mode (no email leaves the PC): validation, both email
+templates (saved to `test-output/email-*.html`), the 48-hour watch link, channel independence, unsubscribe and rate limits.
+Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.

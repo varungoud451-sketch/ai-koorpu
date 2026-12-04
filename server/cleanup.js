@@ -1,4 +1,5 @@
-// Deletes job folders older than JOB_TTL_HOURS (default 2 h), skipping jobs that are still working.
+// Deletes job folders older than JOB_TTL_HOURS (default 2 h), skipping jobs that are still working
+// and jobs whose emailed/WhatsApp watch link (48 h) has not expired yet.
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, JOBS_DIR } from './config.js';
@@ -14,6 +15,8 @@ export function cleanupOldJobs() {
       const job = getJob(name);
       if (job && ['running', 'queued', 'awaiting_approval'].includes(job.status)) continue;
       const age = now - (job?.updatedAt || stat.mtimeMs);
+      // Jobs that sent a watch link keep their result until the link expires (48 h).
+      if (job?.watchExp && now < job.watchExp) continue;
       if (age > config.jobTtlMs) {
         fs.rmSync(dir, { recursive: true, force: true });
         forgetJob(name);

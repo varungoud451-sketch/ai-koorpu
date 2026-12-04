@@ -6,7 +6,8 @@ import ChatDock from '../components/ChatDock.jsx';
 import { OutOfEditsCard } from '../components/SignIn.jsx';
 import { useUploads } from '../lib/useUploads.js';
 import { useJob } from '../lib/useJob.js';
-import { getConfig, sendChat, startJob } from '../lib/api.js';
+import NotifyCard, { DEFAULT_PREFS, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
+import { getConfig, getNotifySettings, sendChat, startJob } from '../lib/api.js';
 
 export const JOB_KEY = 'koorpu:job';
 const chatKey = (id) => `koorpu:chat:${id}`;
@@ -25,6 +26,30 @@ export default function StudioPage({ me, refreshMe }) {
   const [unread, setUnread] = useState(false);
   const [options, setOptions] = useState({ outputLength: 'footage', allowInternet: false });
   const [sources, setSources] = useState(null);
+  const [notify, setNotify] = useState(DEFAULT_PREFS);
+  const [notifyMeta, setNotifyMeta] = useState({ accountEmail: '', guest: false, whatsappReady: null });
+  const [saveNotifyDefault, setSaveNotifyDefault] = useState(true);
+  const [notifyTouched, setNotifyTouched] = useState(false);
+
+  // Notification defaults from Settings (Google users: their Google email).
+  useEffect(() => {
+    getNotifySettings()
+      .then((s) => {
+        setNotify(prefsFromServer(s.prefs));
+        setNotifyMeta({ accountEmail: s.accountEmail, guest: s.guest, whatsappReady: s.channels?.whatsapp !== 'none' });
+      })
+      .catch(() => {});
+  }, []);
+
+  // "Request changes" from an emailed watch link opens that job (/studio?job=<id>); the server still checks it's yours.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('job');
+    if (id && /^[a-z0-9-]{8,64}$/i.test(id)) {
+      setJobId(id);
+      setChatOpen(true);
+      window.history.replaceState(null, '', '/studio');
+    }
+  }, []);
 
   useEffect(() => {
     getConfig().then((c) => setSources(c.assetSources || [])).catch(() => setSources(null));
@@ -52,11 +77,16 @@ export default function StudioPage({ me, refreshMe }) {
   }, []);
 
   const start = async () => {
+    if (Object.keys(prefsErrors(notify)).length) {
+      setNotifyTouched(true);
+      setStartError('Please check the Notify me details above.');
+      return;
+    }
     setStarting(true);
     setStartError(null);
     try {
       const draftId = await uploads.getDraftId();
-      const { jobId: id } = await startJob(draftId, options);
+      const { jobId: id } = await startJob(draftId, { ...options, notify: prefsPayload(notify), saveNotifyDefaults: saveNotifyDefault });
       setJobId(id);
       refreshMe();
       scrollTop();
@@ -126,7 +156,23 @@ export default function StudioPage({ me, refreshMe }) {
 
           {!jobId && outOfEdits && <OutOfEditsCard limit={me.quota.limit} />}
           {!jobId && !outOfEdits && (
-            <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} options={options} onOptionsChange={setOptions} sources={sources} />
+            <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} options={options} onOptionsChange={setOptions} sources={sources}
+              notifyCard={
+                <NotifyCard
+                  value={notify}
+                  onChange={(v) => {
+                    setNotify(v);
+                    if (startError) setStartError(null);
+                  }}
+                  showErrors={notifyTouched}
+                  accountEmail={notifyMeta.accountEmail}
+                  guest={notifyMeta.guest}
+                  whatsappReady={notifyMeta.whatsappReady}
+                  saveDefault={saveNotifyDefault}
+                  onSaveDefaultChange={setSaveNotifyDefault}
+                />
+              }
+            />
           )}
           {jobId && !job && <div className="rounded-[20px] border border-line bg-white p-10 text-[14px] text-muted" aria-live="polite">Connecting…</div>}
           {jobId && job && !hasResult && <Progress job={job} logs={logs} onRestart={restart} connectionError={connectionError} />}

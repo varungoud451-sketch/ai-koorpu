@@ -74,12 +74,26 @@ export function getJob(id) {
   }
 }
 
+const statusListeners = [];
+/** fn(job, previousStatus) runs after a job's status changes (used by notifications). Errors are contained. */
+export const onStatusChange = (fn) => statusListeners.push(fn);
+
 export function updateJob(id, patch) {
   const job = getJob(id);
   if (!job) return null;
+  const prev = job.status;
   Object.assign(job, patch, { updatedAt: Date.now() });
   save(job);
   bus.emit(`status:${id}`, publicJob(job));
+  if (job.status !== prev) {
+    for (const fn of statusListeners) {
+      try {
+        fn(job, prev);
+      } catch (err) {
+        console.warn(`[jobs] status listener failed: ${err.message}`);
+      }
+    }
+  }
   return job;
 }
 
@@ -130,6 +144,8 @@ export function publicJob(job) {
     lastLogAt: (logs.get(id) || []).at(-1)?.t || null,
     serverNow: Date.now(),
     canRetry: !version && status === 'error',
+    // Per-channel notification result (addresses masked), e.g. { email: { status: 'sent', to: 'a***@gmail.com' } }.
+    notifications: job.notifications || null,
     version,
     revisions,
     createdAt,

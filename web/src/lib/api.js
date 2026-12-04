@@ -59,3 +59,9 @@ export function uploadFile(draftId, field, file, onProgress) {
   });
   return { promise, abort: () => xhr.abort() };
 }
+
+// Notifications (Settings → Notifications) and the public watch page.
+export const getNotifySettings = () => request('GET', '/api/settings/notifications');
+export const saveNotifySettings = (prefs) => request('PUT', '/api/settings/notifications', prefs);
+export const getWatch = (token) => request('GET', `/api/watch/${encodeURIComponent(token)}`);
+export const watchVideoUrl = (token, v, download = false) => `/api/watch/${encodeURIComponent(token)}/video?v=${v}${download ? '&download=1' : ''}`;

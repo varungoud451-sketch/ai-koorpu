@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Plus, Loader2, MessageCircle } from 'lucide-react';
+import { Download, Plus, Loader2, MessageCircle, Mail } from 'lucide-react';
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
 import { creditsUrl, downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
 
@@ -27,6 +27,37 @@ function Player({ tone, label, meta, src, busy, busyText }) {
   );
 }
 
+/** "Email sent to a***@gmail.com · WhatsApp not sent (not set up yet)". Skipped-because-off channels are not shown. */
+export function NotifyStatus({ notifications }) {
+  if (!notifications) return null;
+  const items = [
+    ['email', Mail, 'Email'],
+    ['whatsapp', MessageCircle, 'WhatsApp'],
+  ]
+    .map(([key, Icon, name]) => {
+      const n = notifications[key];
+      if (!n || (n.status === 'skipped' && n.detail === 'turned off')) return null;
+      const text = n.status === 'sent'
+        ? `${name} ${n.detail?.startsWith('dry run') ? 'ready (test mode, not sent)' : 'sent'}${n.to ? ` to ${n.to}` : ''}`
+        : n.status === 'failed'
+          ? `${name} to ${n.to || 'you'} could not be sent`
+          : `${name} not sent${n.detail ? ` (${n.detail})` : ''}`;
+      return { key, Icon, text, ok: n.status === 'sent' };
+    })
+    .filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5" aria-label="Notifications">
+      {items.map(({ key, Icon, text, ok }) => (
+        <li key={key} className={`flex items-center gap-1.5 text-[13px] ${ok ? 'text-ink' : 'text-muted'}`}>
+          <Icon size={14} strokeWidth={1.75} className={ok ? 'text-success' : 'text-faint'} aria-hidden="true" />
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function Result({ job, revising, onRestart, onOpenChat }) {
   const latest = job.version;
   const [selected, setSelected] = useState(latest);
@@ -40,6 +71,7 @@ export default function Result({ job, revising, onRestart, onOpenChat }) {
           <div>
             <h2 className="font-display text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">Your edit is ready</h2>
             <p className="mt-1.5 text-[15px] text-muted">Compare it with the reference, download it, or ask for changes.</p>
+            <NotifyStatus notifications={job.notifications} />
           </div>
         </div>
         {latest > 1 && (
