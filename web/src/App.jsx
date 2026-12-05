@@ -13,14 +13,14 @@ import { navigate, queryParam, useLocation } from './lib/router.jsx';
 // Pages that need a signed-in user (the server enforces this too).
 const PROTECTED = ['/studio', '/edits', '/settings'];
 
-function HomePage({ onStart, me }) {
+function HomePage({ onStart, me, refreshMe }) {
   return (
     <main>
       <Hero onStart={onStart} />
       <HowItWorks />
       <Features />
       <ShowcasePreview />
-      <PricingSection onStart={onStart} me={me} />
+      <PricingSection onStart={onStart} me={me} refreshMe={refreshMe} />
       <HomeFaq />
       <CtaBand onStart={onStart} />
     </main>
@@ -77,9 +77,9 @@ export default function App() {
   else if (path === '/terms') page = <LegalPage kind="terms" />;
   else if (path === '/privacy') page = <LegalPage kind="privacy" />;
   else if (path === '/showcase') page = <ShowcasePage onStart={onStart} />;
-  else if (path === '/pricing') page = <PricingPage onStart={onStart} me={me} />;
+  else if (path === '/pricing') page = <PricingPage onStart={onStart} me={me} refreshMe={refreshMe} search={search} />;
   else if (path === '/about') page = <AboutPage onStart={onStart} />;
-  else if (path === '/' || path === '') page = <HomePage onStart={onStart} me={me} />;
+  else if (path === '/' || path === '') page = <HomePage onStart={onStart} me={me} refreshMe={refreshMe} />;
   else page = <NotFoundPage />;
 
   const showFooter = !['/studio', '/signin'].includes(path);

@@ -1,3 +1,4 @@
+import { Link } from '../lib/router.jsx';
 import { useEffect, useState } from 'react';
 import { Download, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck } from 'lucide-react';
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
@@ -124,6 +125,12 @@ export default function Result({ job, revising, onRestart, onOpenChat }) {
             <h2 className="font-display text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">Your edit is ready</h2>
             <p className="mt-1.5 text-[15px] text-muted">Compare it with the reference, download it, or ask for changes.</p>
             <NotifyStatus notifications={job.notifications} />
+            {job.watermark && (
+              <p className="mt-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-canvas px-3 py-2 text-[13px] text-muted">
+                This free edit has a small “AI Koorpu” watermark.
+                <Link to="/pricing" className="font-semibold text-orange-ink hover:underline">Make your next edits without it from ₹25</Link>
+              </p>
+            )}
           </div>
         </div>
         {latest > 1 && (

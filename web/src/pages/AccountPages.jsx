@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Film, Plus, LogOut, Clock } from 'lucide-react';
 import { Card, Label } from '../components/ui.jsx';
 import { Avatar } from '../components/Nav.jsx';
-import { navigate, queryParam, useLocation } from '../lib/router.jsx';
-import { clearStyleMemory, getNotifySettings, getStyleMemory, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
+import { Link, navigate, queryParam, useLocation } from '../lib/router.jsx';
+import { clearStyleMemory, getBilling, getNotifySettings, getStyleMemory, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
 import { NotifyFields, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import { JOB_KEY } from './StudioPage.jsx';
 
@@ -190,6 +190,56 @@ const SETTINGS_TABS = [
   { key: 'notifications', label: 'Notifications' },
 ];
 
+const fmtDate = (t) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Settings → Account: plan, edits left per credit (free = watermarked), and past payments. */
+function PlanCard({ me, guest, user }) {
+  const [billing, setBilling] = useState(null);
+  useEffect(() => {
+    if (!user || guest) return;
+    getBilling().then(setBilling).catch(() => {});
+  }, [user, guest]);
+  const q = me?.quota;
+  const credits = (q?.credits || []).filter((c) => c.plan !== 'free' || c.total > 0);
+  return (
+    <Card className="p-6 sm:p-8">
+      <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">Plan and usage</h2>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[17px] font-semibold text-ink">{guest ? 'Demo' : !user ? 'Local (all features)' : `${me?.planLabel || 'Free'} plan`}</p>
+        {user && <Link to="/pricing" className="rounded-full bg-orange-tint px-3 py-1 text-[12px] font-semibold text-orange-ink hover:bg-orange hover:text-white">Get more edits</Link>}
+      </div>
+      {q?.limited ? (
+        <>
+          <p className="mt-2 text-[14px] text-muted">{q.left} of {q.limit} edits left. Each edit includes up to 5 revisions. {q.left > 0 ? (q.watermark ? 'Your next edit will have the “AI Koorpu” watermark.' : 'Your next edit has no watermark.') : ''}</p>
+          <ul className="mt-4 divide-y divide-line rounded-[14px] border border-line">
+            {credits.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[14px]">
+                <span className="font-medium text-ink">{c.label}{c.expiresAt ? <span className="font-normal text-muted"> · until {fmtDate(c.expiresAt)}</span> : null}</span>
+                <span className="flex items-center gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${c.watermark ? 'bg-[#f1ede8] text-muted' : 'bg-[#e7f6ee] text-success'}`}>{c.watermark ? 'Watermark' : 'No watermark'}</span>
+                  <span className="text-muted">{c.left} / {c.total} left</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {billing?.purchases?.length > 0 && (
+            <div className="mt-5">
+              <h3 className="text-[13px] font-semibold text-ink">Payments</h3>
+              <ul className="mt-2 space-y-1.5 text-[13px] text-muted">
+                {billing.purchases.map((p) => (
+                  <li key={p.ref + p.startsAt} className="flex justify-between gap-3"><span>{fmtDate(p.startsAt)} · {p.planLabel} ({p.edits} edits)</span><span>₹{p.amount} · {p.ref}</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="mt-2 text-[14px] text-muted">No limit while running locally without sign-in.</p>
+      )}
+    </Card>
+  );
+}
+
 export function SettingsPage({ me }) {
   const user = me?.user;
   const guest = user?.kind === 'guest';
@@ -231,23 +281,7 @@ export function SettingsPage({ me }) {
               <p className="mt-4 text-[14px] text-muted">Sign-in is switched off on this server, so you’re using AI Koorpu as the local user.</p>
             )}
           </Card>
-          <Card className="p-6 sm:p-8">
-            <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">Plan and usage</h2>
-            <div className="mt-5 flex items-center justify-between">
-              <p className="text-[17px] font-semibold text-ink">{guest ? 'Demo' : me?.plan === 'pro' ? 'Pro plan' : me?.plan === 'max' ? (user ? 'Max plan' : 'Local (all features)') : 'Free plan'}</p>
-              <span className="rounded-full bg-blue-tint px-2.5 py-1 text-[12px] font-medium text-blue">Pro coming soon</span>
-            </div>
-            {me?.quota?.limited ? (
-              <>
-                <p className="mt-2 text-[14px] text-muted">{me.quota.left} of {me.quota.limit} free edits left. Each edit includes up to 5 revisions.</p>
-                <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#ece7e1]">
-                  <div className="h-full rounded-full bg-orange" style={{ width: `${(me.quota.left / me.quota.limit) * 100}%` }} />
-                </div>
-              </>
-            ) : (
-              <p className="mt-2 text-[14px] text-muted">No limit while running locally without sign-in.</p>
-            )}
-          </Card>
+          <PlanCard me={me} guest={guest} user={user} />
           <StyleMemoryCard />
           {user && (
             <button
@@ -288,6 +322,7 @@ const LEGAL = {
       ['Notes for the editor', 'Notes you write for the editor are used only to make that edit and its revisions. They are stored as plain text with the job and deleted together with its files. General style wishes from them (for example "prefers bigger captions") may be remembered to guide your next edits; you can see and clear them in Settings, and we never save personal details from your notes.'],
       ['Notifications', 'If you ask to be notified, we store the email address (and, only if you agree, the WhatsApp number) you give us and use it only to tell you when your edit is ready or did not finish. Every email has an unsubscribe link, and you can turn notifications off in Settings at any time. Watch links are private, random and expire after 48 hours.'],
       ['Sign-up list', 'When you sign in with Google, or join the waitlist for a paid plan, we add your email address (and, for Google sign-in, your name) to our sign-up list, kept in a private Google Sheet. We use it only to tell you about AI Koorpu, such as when paid plans open. Ask us and we will remove you.'],
+      ['Payments', 'Payments are handled by Razorpay. We never see or store your card, UPI or bank details; we keep only the order and payment IDs, the plan and the amount, to give you your edits.'],
       ['Showcase', 'Videos on the Showcase page are added only with permission from the people in them.'],
       ['Processing', 'Your video is analysed by AI on our server to plan the edit. We don’t sell your data or use your videos for advertising.'],
       ['Cookies', 'We use one sign-in cookie to keep you logged in. No tracking or advertising cookies.'],

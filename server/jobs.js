@@ -144,6 +144,8 @@ export function publicJob(job) {
     lastLogAt: (logs.get(id) || []).at(-1)?.t || null,
     serverNow: Date.now(),
     canRetry: !version && status === 'error',
+    // Free edits carry the "AI Koorpu" watermark (added by the server after rendering).
+    watermark: Boolean(job.watermark),
     // Per-channel notification result (addresses masked), e.g. { email: { status: 'sent', to: 'a***@gmail.com' } }.
     notifications: job.notifications || null,
     // The editing note (plain text) with the Director's checklist and the Critic's review:

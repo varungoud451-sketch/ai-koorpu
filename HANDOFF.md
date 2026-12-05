@@ -120,8 +120,15 @@ waitlist → server/signups.js) · `/about` · menu with a phone menu · new foo
 Sign-up list: Google sign-ins + waitlist → `signups.json`, plus a Google Sheet when `SHEETS_WEBHOOK_URL` is set (not set
 yet; the owner must deploy the Apps Script). Tests: `scripts/site-pages-test.js`, `scripts/browser-notify-test.js`.
 
+## Plans, watermark, payments (2026-12-05)
+Free = 3 watermarked edits; Feel It ₹25 once (3 clean edits, once per account); Pro/Max ₹499/₹1,499 per 30 days or yearly,
+all one-time payments (server/products.js). Credits per job in users.json `jobCredit`, purchases in `purchases`; paid
+first, then free (server/users.js). Watermark burned in after render (server/watermark.js, clean_v<N>.mp4 kept).
+Razorpay Standard Checkout (server/payments.js): order → checkout → signature check → edits added; `/api/payments/sync`
+recovers closed windows. **Keys not set yet** → buttons open the waitlist. Test: `scripts/payments-test.js` (fake Razorpay).
+
 ## NOT started
-Payments (Pro/Max show a waitlist) · Showcase videos (need the owner's choice and permission) ·
+Razorpay keys (owner must sign up) · real-money activation (KYC) · Pro auto-renew subscriptions · Showcase videos (need the owner's choice and permission) ·
 Docker image has no faster-whisper (falls back to whisper-cli).
 
 ## Known bugs / caveats

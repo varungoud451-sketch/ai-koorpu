@@ -9,7 +9,7 @@ import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from '.
 import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
-import { recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs, getStylePrefs, clearStylePrefs } from './users.js';
+import { assignCredit, recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs, getStylePrefs, clearStylePrefs } from './users.js';
 import { featureAccess, PLANS } from './plans.js';
 import { cleanNote, STYLE_PREFS } from './notes.js';
 import { notifyStatusLine, channelModes } from './notify/index.js';
@@ -17,6 +17,9 @@ import { readWatchToken, unsubscribe, resubscribe } from './notify/store.js';
 import { cleanPrefs, maskEmail } from './notify/validate.js';
 import { recordSignup, waitlistLimited, WAITLIST_PLANS, sheetsMode } from './signups.js';
 import { publicShowcase, showcaseFile } from './showcase.js';
+import { publicProducts, PLAN_LABELS } from './products.js';
+import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMode, PaymentError } from './payments.js';
+import { listPurchases, quotaFor } from './users.js';
 
 const app = express();
 app.set('trust proxy', true); // behind the host's HTTPS proxy
@@ -106,6 +109,9 @@ app.post('/api/waitlist', (req, res) => {
   res.json({ ok: true });
 });
 
+// Plans and prices for the Pricing page (public). `payments` is off until Razorpay keys are set.
+app.get('/api/plans', (_req, res) => res.json({ products: publicProducts(), freeEdits: config.freeEdits, payments: paymentsMode() }));
+
 // Everything below under /api needs a signed-in user (or the local user when login is off).
 app.use('/api', (req, res, next) => (req.path === '/config' ? next() : requireUser(req, res, next)));
 
@@ -185,6 +191,7 @@ app.post('/api/jobs', requireQuota, async (req, res) => {
     }
     createJob(id, files, 'queued', fields, req.user.id);
     if (notes) updateJob(id, { brief: { text: notes, checklist: null, review: null } });
+    updateJob(id, { watermark: assignCredit(req.user.id, id).watermark });
     recordStartedJob(req.user.id, id);
     startEdit(id);
     res.status(201).json({ jobId: id });
@@ -261,6 +268,7 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
     if (req.body.saveNotifyDefaults) setNotifyPrefs(req.user.id, notify);
   }
   updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}), notify, baseUrl: requestBaseUrl(req), brief: notes ? { text: notes, checklist: null, review: null } : null });
+  updateJob(job.id, { watermark: assignCredit(req.user.id, job.id).watermark });
   recordStartedJob(req.user.id, job.id);
   startEdit(job.id);
   res.json({ jobId: job.id });
@@ -311,6 +319,44 @@ app.get('/api/jobs/:id/credits', withJob, (req, res) => {
 });
 
 // The signed-in user's recent edits (My edits page).
+// ---------- billing: edits left, purchases and Razorpay payments ----------
+const billingState = (user) => ({
+  payments: paymentsMode(),
+  quota: quotaFor(user.id),
+  purchases: listPurchases(user.id).map(({ product, plan, edits, amount, startsAt, expiresAt, id }) => ({
+    product, plan, planLabel: PLAN_LABELS[plan] || plan, edits, amount, startsAt, expiresAt, ref: `…${String(id).slice(-6)}`,
+  })),
+});
+const paymentFail = (res, err) => {
+  if (err instanceof PaymentError) return res.status(err.status).json({ error: err.message, code: err.code });
+  console.error('[payments]', err);
+  res.status(500).json({ error: 'Something went wrong with the payment. If money was taken, it will be checked automatically.' });
+};
+app.get('/api/billing', (req, res) => res.json(billingState(req.user)));
+app.post('/api/payments/order', async (req, res) => {
+  try {
+    res.json(await createOrder(req.user, String(req.body?.product || '')));
+  } catch (err) {
+    paymentFail(res, err);
+  }
+});
+app.post('/api/payments/verify', (req, res) => {
+  try {
+    const { product } = verifyPayment(req.user, req.body || {});
+    res.json({ ok: true, product, ...billingState(req.user) });
+  } catch (err) {
+    paymentFail(res, err);
+  }
+});
+app.post('/api/payments/sync', async (req, res) => {
+  try {
+    const added = paymentsConfigured() ? await syncOrders(req.user) : [];
+    res.json({ added, ...billingState(req.user) });
+  } catch (err) {
+    paymentFail(res, err);
+  }
+});
+
 app.get('/api/jobs', (req, res) => {
   res.json({ jobs: listUserJobs(req.user.id).map(publicJob) });
 });
@@ -408,6 +454,7 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`Sign-in required: ${authEnabled ? 'yes' : 'no (single local user)'} · Google: ${googleConfigured ? `configured (redirect ${config.publicUrl || `http://localhost:${config.port}`}/auth/google/callback)` : 'not configured'} · Demo guests: ${demoMode ? 'on' : 'off'}`);
   console.log(`Notifications: ${notifyStatusLine()}`);
   console.log(`Sign-up list: ${sheetsMode()}`);
+  console.log(`Payments: ${paymentsMode() === 'off' ? 'not set up (Pricing shows a waitlist)' : `Razorpay (${paymentsMode()} mode)`}`);
   if (isProduction && !authEnabled) console.warn('WARNING: production with AUTH_REQUIRED off. The API is disabled until sign-in is turned on.');
   startCleanup();
 });

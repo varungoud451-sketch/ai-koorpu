@@ -4,9 +4,10 @@ import {
   ArrowRight, Captions, Check, ChevronDown, Clapperboard, Film, Heart, Languages, Mail, MessageSquareText, Mic, Minus,
   Play, ShieldCheck, Sparkles, Wand2, X, Zap, Eye, Lock, MapPin,
 } from 'lucide-react';
-import { Link } from '../lib/router.jsx';
-import { getShowcase, joinWaitlist } from '../lib/api.js';
-import { PLANS, COMPARE, rupees } from '../data/plans.js';
+import { Link, navigate } from '../lib/router.jsx';
+import { getPlans, getShowcase, joinWaitlist, signOut } from '../lib/api.js';
+import { buyProduct } from '../lib/payments.js';
+import { COMPARE_COLUMNS, FALLBACK_PRODUCTS, ONE_TIME, RECURRING, compareRows, rupees } from '../data/plans.js';
 
 const CONTACT_EMAIL = 'aikoorpuofficial@gmail.com';
 
@@ -314,22 +315,37 @@ export function ShowcasePage({ onStart }) {
 }
 
 // ---------- Pricing ----------
-function WaitlistModal({ plan, onClose, defaultEmail = '' }) {
-  const titleId = useId();
-  const inputRef = useRef(null);
-  const [email, setEmail] = useState(defaultEmail);
-  const [state, setState] = useState({ busy: false, done: false, error: '' });
+function PlanModal({ titleId, onClose, children, icon: Icon = Sparkles, tone = 'orange' }) {
+  const closeRef = useRef(null);
   useEffect(() => {
-    if (!plan) return;
     const prev = document.activeElement;
-    inputRef.current?.focus();
+    closeRef.current?.focus();
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       prev?.focus?.();
     };
-  }, [plan, onClose]);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-ink/50 p-4 backdrop-blur-[2px] sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-[440px] animate-fade-up rounded-[20px] bg-white p-6 shadow-[0_24px_60px_-20px_rgba(11,18,32,.45)] sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <span className={`flex size-10 items-center justify-center rounded-[12px] ${tone === 'green' ? 'bg-[#e7f6ee] text-success' : 'bg-orange-tint text-orange-ink'}`}><Icon size={20} strokeWidth={1.75} aria-hidden="true" /></span>
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-canvas hover:text-ink">
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function WaitlistModal({ plan, onClose, defaultEmail = '' }) {
+  const titleId = useId();
+  const [email, setEmail] = useState(defaultEmail);
+  const [state, setState] = useState({ busy: false, done: false, error: '' });
   if (!plan) return null;
   const submit = async (e) => {
     e.preventDefault();
@@ -343,128 +359,271 @@ function WaitlistModal({ plan, onClose, defaultEmail = '' }) {
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-ink/50 p-4 backdrop-blur-[2px] sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-[440px] animate-fade-up rounded-[20px] bg-white p-6 shadow-[0_24px_60px_-20px_rgba(11,18,32,.45)] sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <span className="flex size-10 items-center justify-center rounded-[12px] bg-orange-tint text-orange-ink"><Sparkles size={20} strokeWidth={1.75} aria-hidden="true" /></span>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-canvas hover:text-ink">
-            <X size={18} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+    <PlanModal titleId={titleId} onClose={onClose}>
+      {state.done ? (
+        <div role="status">
+          <h2 id={titleId} className="mt-4 font-display text-[22px] font-bold tracking-[-0.02em] text-ink">You’re on the list 🎉</h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted">We’ll email {email.trim()} as soon as payments open for {plan.name}.</p>
+          <button type="button" onClick={onClose} className="btn-primary mt-6 inline-flex h-12 w-full items-center justify-center rounded-[12px] text-[15px] font-medium">Done</button>
         </div>
-        {state.done ? (
-          <div role="status">
-            <h2 id={titleId} className="mt-4 font-display text-[22px] font-bold tracking-[-0.02em] text-ink">You’re on the list 🎉</h2>
-            <p className="mt-2 text-[14px] leading-relaxed text-muted">We’ll email {email.trim()} as soon as {plan.name} opens, with an early-member price.</p>
-            <button type="button" onClick={onClose} className="btn-primary mt-6 inline-flex h-12 w-full items-center justify-center rounded-[12px] text-[15px] font-medium">Done</button>
-          </div>
-        ) : (
-          <form onSubmit={submit} noValidate>
-            <h2 id={titleId} className="mt-4 font-display text-[22px] font-bold tracking-[-0.02em] text-ink">Join the {plan.name} waitlist</h2>
-            <p className="mt-2 text-[14px] leading-relaxed text-muted">{plan.name} isn’t open yet. Leave your email and we’ll tell you first. No payment now.</p>
-            <label htmlFor="waitlist-email" className="mt-5 block text-[13px] font-medium text-ink">Email</label>
-            <input ref={inputRef} id="waitlist-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com"
-              aria-invalid={Boolean(state.error)} aria-describedby={state.error ? 'waitlist-error' : undefined}
-              className="mt-1.5 h-12 w-full rounded-[12px] border border-line bg-white px-4 text-[15px] text-ink outline-none placeholder:text-faint focus:border-blue focus:ring-2 focus:ring-blue/20" />
-            {state.error && <p id="waitlist-error" role="alert" className="mt-2 text-[13px] text-danger">{state.error}</p>}
-            <button type="submit" disabled={state.busy} className="btn-primary mt-5 inline-flex h-12 w-full items-center justify-center rounded-[12px] text-[15px] font-medium">
-              {state.busy ? 'Joining…' : 'Join the waitlist'}
-            </button>
-            <p className="mt-3 text-center text-[12px] text-faint">We only use your email to tell you about AI Koorpu. See our <Link to="/privacy" className="underline hover:text-ink">Privacy Policy</Link>.</p>
-          </form>
-        )}
+      ) : (
+        <form onSubmit={submit} noValidate>
+          <h2 id={titleId} className="mt-4 font-display text-[22px] font-bold tracking-[-0.02em] text-ink">{plan.name} opens soon</h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted">Payments aren’t switched on yet. Leave your email and we’ll tell you first.</p>
+          <label htmlFor="waitlist-email" className="mt-5 block text-[13px] font-medium text-ink">Email</label>
+          <input autoFocus id="waitlist-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com"
+            aria-invalid={Boolean(state.error)} aria-describedby={state.error ? 'waitlist-error' : undefined}
+            className="mt-1.5 h-12 w-full rounded-[12px] border border-line bg-white px-4 text-[15px] text-ink outline-none placeholder:text-faint focus:border-blue focus:ring-2 focus:ring-blue/20" />
+          {state.error && <p id="waitlist-error" role="alert" className="mt-2 text-[13px] text-danger">{state.error}</p>}
+          <button type="submit" disabled={state.busy} className="btn-primary mt-5 inline-flex h-12 w-full items-center justify-center rounded-[12px] text-[15px] font-medium">
+            {state.busy ? 'Joining…' : 'Join the waitlist'}
+          </button>
+          <p className="mt-3 text-center text-[12px] text-faint">We only use your email to tell you about AI Koorpu. See our <Link to="/privacy" className="underline hover:text-ink">Privacy Policy</Link>.</p>
+        </form>
+      )}
+    </PlanModal>
+  );
+}
+
+/** After a payment, or when a guest/problem needs explaining. */
+function PurchaseNotice({ notice, onClose }) {
+  const titleId = useId();
+  if (!notice) return null;
+  if (notice.kind === 'paid') {
+    const q = notice.billing?.quota;
+    return (
+      <PlanModal titleId={titleId} onClose={onClose} icon={Check} tone="green">
+        <div role="status">
+          <h2 id={titleId} className="mt-4 font-display text-[22px] font-bold tracking-[-0.02em] text-ink">Payment received 🎉</h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted">
+            {notice.label} is active. {q?.left != null ? `You have ${q.left} edit${q.left === 1 ? '' : 's'} left, ` : ''}and your next edits have no watermark.
+          </p>
+          <Link to="/studio" onClick={onClose} className="btn-primary mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-[12px] text-[15px] font-medium">
+            Start editing <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+          </Link>
+        </div>
+      </PlanModal>
+    );
+  }
+  if (notice.kind === 'guest') {
+    return (
+      <PlanModal titleId={titleId} onClose={onClose} icon={Lock}>
+        <h2 id={titleId} className="mt-4 font-display text-[22px] font-bold tracking-[-0.02em] text-ink">Sign in with Google to buy</h2>
+        <p className="mt-2 text-[14px] leading-relaxed text-muted">Guest accounts end when you close the browser, so a purchase could be lost. Sign in with Google and it stays with your account.</p>
+        <button type="button" onClick={notice.onSwitch} className="btn-primary mt-6 inline-flex h-12 w-full items-center justify-center rounded-[12px] text-[15px] font-medium">Sign in with Google</button>
+      </PlanModal>
+    );
+  }
+  return (
+    <PlanModal titleId={titleId} onClose={onClose} icon={Sparkles}>
+      <h2 id={titleId} className="mt-4 font-display text-[22px] font-bold tracking-[-0.02em] text-ink">{notice.title || 'Payment not completed'}</h2>
+      <p role="alert" className="mt-2 text-[14px] leading-relaxed text-muted">{notice.text}</p>
+      <button type="button" onClick={onClose} className="btn-secondary mt-6 inline-flex h-12 w-full items-center justify-center rounded-[12px] text-[15px] font-medium">OK</button>
+    </PlanModal>
+  );
+}
+
+function usePlans() {
+  const [data, setData] = useState({ products: FALLBACK_PRODUCTS, freeEdits: 3, payments: 'off', loaded: false });
+  useEffect(() => {
+    let live = true;
+    getPlans().then((d) => live && setData({ ...d, loaded: true })).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  const byId = Object.fromEntries(data.products.map((p) => [p.id, p]));
+  return { ...data, byId };
+}
+
+const PRODUCT_LABEL = { feel_it: 'Feel It', pro_month: 'Pro for 1 month', pro_year: 'Pro for 1 year', max_month: 'Max for 1 month', max_year: 'Max for 1 year' };
+
+/** Buying: sign-in checks, the Razorpay window, and what to show afterwards. */
+function usePurchase({ me, refreshMe, payments }) {
+  const [buying, setBuying] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [waitlist, setWaitlist] = useState(null);
+  const buy = async (productId, planName) => {
+    if (buying) return;
+    if (payments === 'off') return setWaitlist({ id: productId.startsWith('max') ? 'max' : productId.startsWith('pro') ? 'pro' : 'feel_it', name: planName });
+    if (!me?.user) return navigate(`/signin?next=${encodeURIComponent(`/pricing?buy=${productId}`)}`);
+    const toGoogle = async () => {
+      await signOut().catch(() => {});
+      window.location.href = `/signin?next=${encodeURIComponent(`/pricing?buy=${productId}`)}`;
+    };
+    if (me.user.kind === 'guest') return setNotice({ kind: 'guest', onSwitch: toGoogle });
+    setBuying(productId);
+    try {
+      const r = await buyProduct(productId);
+      if (r.status === 'paid') {
+        setNotice({ kind: 'paid', label: PRODUCT_LABEL[productId] || 'Your plan', billing: r.billing });
+        refreshMe?.();
+      }
+    } catch (err) {
+      if (err.code === 'google_required') setNotice({ kind: 'guest', onSwitch: toGoogle });
+      else setNotice({ kind: 'error', title: err.code === 'already_bought' ? 'Already bought' : undefined, text: err.message });
+    } finally {
+      setBuying(null);
+    }
+  };
+  const modals = (
+    <>
+      <PurchaseNotice notice={notice} onClose={() => setNotice(null)} />
+      <WaitlistModal plan={waitlist} onClose={() => setWaitlist(null)} defaultEmail={me?.user?.kind === 'google' ? me.user.email : ''} />
+    </>
+  );
+  return { buy, buying, modals };
+}
+
+function Chip({ children, off }) {
+  return (
+    <li className="flex items-center gap-1.5 text-[13px] text-ink">
+      <span className={`flex size-4 shrink-0 items-center justify-center rounded-full ${off ? 'bg-[#f1ede8] text-muted' : 'bg-success text-white'}`} aria-hidden="true">
+        <Check size={10} strokeWidth={3} />
+      </span>
+      {children}
+    </li>
+  );
+}
+
+function OneTimeRow({ item, price, edits, onAction, busy, highlight, owned }) {
+  return (
+    <div className={`grid gap-5 rounded-[22px] border p-6 sm:p-7 md:grid-cols-[1fr_auto] md:items-center ${highlight ? 'border-orange/40 bg-orange-tint/60 shadow-[var(--shadow-card)]' : 'border-line bg-white shadow-[var(--shadow-card)]'}`}>
+      <div>
+        <h3 className="font-display text-[20px] font-semibold tracking-[-0.02em] text-ink">
+          {item.name} <span className={`font-normal italic ${highlight ? 'text-orange-ink' : 'text-success'}`}>· {item.tagline}</span>
+        </h3>
+        <p className="mt-1 text-[14px] text-muted">{item.text}</p>
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+          {item.chips(edits).map((c) => <Chip key={c} off={c.includes('watermark') && !c.startsWith('No')}>{c}</Chip>)}
+        </ul>
+      </div>
+      <div className="flex items-center justify-between gap-5 md:justify-end">
+        <p className="flex items-baseline gap-1.5">
+          <span className="font-display text-[34px] leading-none font-bold tracking-[-0.04em] text-ink">{rupees(price)}</span>
+          <span className="text-[13px] text-muted">{item.unit}</span>
+        </p>
+        <button type="button" onClick={onAction} disabled={busy || owned}
+          className={`${highlight ? 'btn-primary' : 'btn-secondary'} inline-flex h-12 min-w-[140px] items-center justify-center rounded-[14px] px-6 text-[15px] font-medium`}>
+          {owned ? 'Bought ✓' : busy ? 'Opening…' : item.id === 'free' ? 'Start free' : `Get ${item.name}`}
+        </button>
       </div>
     </div>
   );
 }
 
-function PlanCard({ plan, yearly, onChoose, onStart }) {
-  const price = yearly ? plan.yearly : plan.monthly;
-  const free = plan.id === 'free';
+function RecurringCard({ item, product, period, onBuy, busy }) {
+  if (!product) return null;
   return (
-    <div className={`relative flex flex-col rounded-[22px] border bg-white p-7 sm:p-8 ${plan.popular ? 'border-orange/50 shadow-[var(--shadow-lift)] lg:-my-3 lg:py-11' : 'border-line shadow-[var(--shadow-card)]'}`}>
-      {plan.popular && <span className="absolute -top-3 left-7 rounded-full bg-orange px-3 py-1 text-[12px] font-semibold text-white shadow-[var(--shadow-float)]">Most popular</span>}
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-ink">{plan.name}</h3>
-        <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${free ? 'bg-orange-tint text-orange-ink' : 'bg-blue-tint text-blue'}`}>{plan.status}</span>
-      </div>
-      <p className="mt-1.5 text-[14px] text-muted">{plan.tagline}</p>
+    <div className={`relative flex flex-col rounded-[22px] border bg-white p-7 sm:p-8 ${item.popular ? 'border-orange/50 shadow-[var(--shadow-lift)]' : 'border-line shadow-[var(--shadow-card)]'}`}>
+      {item.popular && <span className="absolute -top-3 left-7 rounded-full bg-orange px-3 py-1 text-[12px] font-semibold text-white shadow-[var(--shadow-float)]">Most popular</span>}
+      <h3 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-ink">{item.name}</h3>
+      <p className="mt-1 text-[14px] text-muted">{item.tagline}</p>
       <p className="mt-6 flex items-baseline gap-1.5">
-        <span className="font-display text-[46px] leading-none font-bold tracking-[-0.04em] text-ink">{rupees(price)}</span>
-        {!free && <span className="text-[14px] text-muted">/ {yearly ? 'year' : 'month'}</span>}
+        <span className="font-display text-[46px] leading-none font-bold tracking-[-0.04em] text-ink">{rupees(product.amount)}</span>
+        <span className="text-[14px] text-muted">/ {period}</span>
       </p>
-      <p className="mt-1.5 h-5 text-[13px] text-faint">{free ? 'Free forever' : yearly ? `${rupees(Math.round(plan.yearly / 12))} a month, billed yearly` : 'Planned launch price'}</p>
-      <ul className="mt-6 flex-1 space-y-3">
-        {plan.features.map((f) => (
+      <p className="mt-1.5 text-[13px] text-faint">{period === 'year' ? `${rupees(Math.round(product.amount / 12))} a month, paid once for the year` : 'Paid once for 30 days'}</p>
+      <ul className="mt-6 flex-1 space-y-3 border-t border-line pt-6">
+        {item.features(product.edits, period).map((f) => (
           <li key={f} className="flex items-start gap-2.5 text-[15px] text-ink">
-            <Check size={17} strokeWidth={2} className={`mt-0.5 shrink-0 ${free ? 'text-orange' : 'text-blue'}`} aria-hidden="true" /> {f}
+            <Check size={17} strokeWidth={2} className="mt-0.5 shrink-0 text-blue" aria-hidden="true" /> {f}
           </li>
         ))}
       </ul>
-      {free ? (
-        <button type="button" onClick={onStart} className="btn-primary mt-8 inline-flex h-12 items-center justify-center rounded-[14px] text-[15px] font-medium">Start free</button>
-      ) : (
-        <button type="button" onClick={() => onChoose(plan)} className={`${plan.popular ? 'btn-blue' : 'btn-secondary'} mt-8 inline-flex h-12 items-center justify-center rounded-[14px] text-[15px] font-medium`}>
-          Join the waitlist
-        </button>
-      )}
+      <button type="button" onClick={onBuy} disabled={busy}
+        className={`${item.popular ? 'btn-primary' : 'btn-blue'} mt-8 inline-flex h-12 items-center justify-center rounded-[14px] text-[15px] font-medium`}>
+        {busy ? 'Opening…' : `Buy 1 ${period} · ${rupees(product.amount)}`}
+      </button>
+      <p className="mt-2 text-center text-[12px] text-faint">One-time payment · no auto-renew · no mandate</p>
     </div>
   );
 }
 
 const PRICING_FAQ = [
-  ['Can I really use it for free?', 'Yes. Every account gets 3 free edits with up to 5 chat revisions each, without a card.'],
-  ['When do Pro and Max open?', 'Soon. Join the waitlist and we’ll email you first, with an early-member price.'],
-  ['Are notes for the editor free right now?', 'Yes. During the beta everyone can use notes. Later they will be part of Pro and Max.'],
-  ['Do unused edits roll over?', 'Monthly edits reset each month. Free edits never expire.'],
-  ['Can I cancel anytime?', 'Yes. When paid plans open, you can cancel from Settings and keep access until the end of the period.'],
+  ['Is there a free plan?', 'Yes. Every account gets 3 free edits with up to 5 chat revisions each. Free edits have a small “AI Koorpu” watermark in the corner.'],
+  ['What is Feel It?', 'A one-time ₹25 pack of 3 edits without the watermark. It never expires and can be bought once per account.'],
+  ['How do I pay?', 'Click a plan and a secure Razorpay window opens. Scan the UPI QR code with any UPI app (Google Pay, PhonePe, Paytm), or pay by card, netbanking or wallet.'],
+  ['Will I be charged again automatically?', 'No. Every payment is one-time: no auto-renew and no mandate. Buy again only when you want more.'],
+  ['What happens to unused edits?', 'Free and Feel It edits never expire. Pro and Max edits can be used within 30 days (or a year, for yearly plans).'],
+  ['Does buying remove the watermark from old edits?', 'Edits you make after buying have no watermark. Edits already made with free credits keep it.'],
 ];
 
-export function PricingSection({ onStart, me, standalone = false }) {
+export function PricingSection({ onStart, me, refreshMe, standalone = false, autoBuy = null }) {
+  const plans = usePlans();
   const [yearly, setYearly] = useState(false);
-  const [choice, setChoice] = useState(null);
-  const close = () => setChoice(null);
+  const { buy, buying, modals } = usePurchase({ me, refreshMe, payments: plans.payments });
+  const period = yearly ? 'year' : 'month';
+  const ownsFeelIt = me?.quota?.credits?.some((c) => c.plan === 'feel_it');
+
+  // Back from sign-in with ?buy=<product>: open the payment window once.
+  const autoDone = useRef(false);
+  useEffect(() => {
+    if (!autoBuy || autoDone.current || !plans.loaded || !me) return;
+    autoDone.current = true;
+    window.history.replaceState(null, '', '/pricing');
+    if (me.user?.kind === 'google') buy(autoBuy, PRODUCT_LABEL[autoBuy]);
+  }, [autoBuy, plans.loaded, me]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <section id="pricing" className={`scroll-mt-16 ${standalone ? 'bg-white py-14 sm:py-16' : 'border-t border-line bg-canvas py-24 sm:py-28'}`}>
-      <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
-        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-          {standalone ? <span /> : <SectionHead eyebrow="Pricing" title="Start free. Upgrade when you’re hooked." />}
-          <div className="flex items-center gap-1 self-start rounded-full border border-line bg-white p-1 text-[14px] font-medium shadow-[0_1px_2px_rgba(11,18,32,.05)]" role="group" aria-label="Billing period">
+      <div className="mx-auto max-w-[1100px] px-5 sm:px-8">
+        {!standalone && <SectionHead eyebrow="Pricing" title="Start free. Pay only when you want more." />}
+        {plans.payments === 'test' && (
+          <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-blue-tint px-3 py-1 text-[12px] font-medium text-blue">Test mode: payments use Razorpay test keys, no real money is taken.</p>
+        )}
+
+        <h3 className={`${standalone ? '' : 'mt-12'} font-display text-[18px] font-semibold text-ink`}>Pay once</h3>
+        <div className="mt-4 space-y-4">
+          <OneTimeRow item={ONE_TIME[0]} price={0} edits={plans.freeEdits} onAction={onStart} />
+          <OneTimeRow item={ONE_TIME[1]} price={plans.byId.feel_it?.amount ?? 25} edits={plans.byId.feel_it?.edits ?? 3} highlight
+            onAction={() => buy('feel_it', 'Feel It')} busy={buying === 'feel_it'} owned={ownsFeelIt} />
+        </div>
+
+        <div className="mt-14 flex flex-wrap items-center justify-between gap-4">
+          <h3 className="font-display text-[18px] font-semibold text-ink">Monthly plans</h3>
+          <div className="flex items-center gap-1 rounded-full border border-line bg-white p-1 text-[14px] font-medium shadow-[0_1px_2px_rgba(11,18,32,.05)]" role="group" aria-label="Billing period">
             <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)} className={`h-9 rounded-full px-4 transition-colors ${!yearly ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}>Monthly</button>
             <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)} className={`flex h-9 items-center gap-2 rounded-full px-4 transition-colors ${yearly ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}>
               Yearly <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${yearly ? 'bg-white/15 text-white' : 'bg-orange-tint text-orange-ink'}`}>2 months free</span>
             </button>
           </div>
         </div>
-        <div className="mt-12 grid gap-6 lg:grid-cols-3 lg:items-center">
-          {PLANS.map((p) => <PlanCard key={p.id} plan={p} yearly={yearly} onChoose={setChoice} onStart={onStart} />)}
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          {RECURRING.map((item) => {
+            const id = `${item.id}_${period}`;
+            return <RecurringCard key={item.id} item={item} period={period} product={plans.byId[id]} onBuy={() => buy(id, item.name)} busy={buying === id} />;
+          })}
         </div>
         <p className="mt-8 flex items-center justify-center gap-2 text-center text-[13px] text-muted">
-          <Lock size={14} strokeWidth={1.75} className="shrink-0 text-blue" aria-hidden="true" /> No payment is taken today. Paid plans aren’t open yet.
+          <ShieldCheck size={15} strokeWidth={1.75} className="shrink-0 text-blue" aria-hidden="true" />
+          {plans.payments === 'off' ? 'Payments open soon. Join the waitlist from any paid plan.' : 'Secure payments by Razorpay: UPI QR, UPI apps, cards, netbanking and wallets.'}
         </p>
       </div>
-      <WaitlistModal plan={choice} onClose={close} defaultEmail={me?.user?.kind === 'google' ? me.user.email : ''} />
+      {modals}
     </section>
   );
 }
 
 function CompareTable() {
+  const plans = usePlans();
   const cell = (v) => (v === true
-    ? <Check size={18} strokeWidth={2} className="mx-auto text-success" aria-label="Included" />
-    : v === false ? <Minus size={18} strokeWidth={1.75} className="mx-auto text-[#cfc7be]" aria-label="Not included" /> : <span className="text-[14px] text-ink">{v}</span>);
+    ? <Check size={18} strokeWidth={2} className="mx-auto text-success" aria-label="Yes" />
+    : v === false ? <Minus size={18} strokeWidth={1.75} className="mx-auto text-[#cfc7be]" aria-label="No" /> : <span className="text-[14px] text-ink">{v}</span>);
   return (
     <section className="bg-white pb-20 sm:pb-24">
       <div className="mx-auto max-w-[1000px] px-5 sm:px-8">
         <h2 className="font-display text-[26px] font-bold tracking-[-0.03em] text-ink">Compare plans</h2>
         <div className="mt-6 overflow-x-auto rounded-[20px] border border-line shadow-[var(--shadow-card)]">
-          <table className="w-full min-w-[520px] border-collapse bg-white text-left">
+          <table className="w-full min-w-[560px] border-collapse bg-white text-left">
             <thead>
               <tr className="border-b border-line bg-canvas text-[13px] font-semibold text-ink">
                 <th scope="col" className="px-5 py-4">Feature</th>
-                {PLANS.map((p) => <th key={p.id} scope="col" className="px-4 py-4 text-center">{p.name}</th>)}
+                {COMPARE_COLUMNS.map((c) => <th key={c} scope="col" className="px-4 py-4 text-center">{c}</th>)}
               </tr>
             </thead>
             <tbody>
-              {COMPARE.map((row) => (
+              {compareRows(plans.freeEdits, plans.byId).map((row) => (
                 <tr key={row.label} className="border-b border-line last:border-0">
                   <th scope="row" className="px-5 py-3.5 text-[14px] font-normal text-muted">{row.label}</th>
                   {row.values.map((v, i) => <td key={i} className="px-4 py-3.5 text-center">{cell(v)}</td>)}
@@ -478,13 +637,14 @@ function CompareTable() {
   );
 }
 
-export function PricingPage({ onStart, me }) {
+export function PricingPage({ onStart, me, refreshMe, search = '' }) {
+  const autoBuy = new URLSearchParams(search).get('buy');
   return (
     <main>
-      <PageIntro eyebrow="Pricing" title="Simple plans for every creator." text="Start with 3 free edits. When you’re posting every week, Pro and Max give you more edits and more control." />
-      <PricingSection onStart={onStart} me={me} standalone />
+      <PageIntro eyebrow="Pricing" title="Simple plans for every creator." text="Start with 3 free edits. Remove the watermark for ₹25, or pick Pro or Max when you’re posting every week. Every payment is one-time." />
+      <PricingSection onStart={onStart} me={me} refreshMe={refreshMe} standalone autoBuy={autoBuy && /^[a-z_]{3,20}$/.test(autoBuy) ? autoBuy : null} />
       <CompareTable />
-      <Faq items={PRICING_FAQ} eyebrow="Pricing FAQ" title="About plans and billing." />
+      <Faq items={PRICING_FAQ} eyebrow="Pricing FAQ" title="About plans and payments." />
     </main>
   );
 }

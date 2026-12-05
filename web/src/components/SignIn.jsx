@@ -1,4 +1,5 @@
 import { Card } from './ui.jsx';
+import { Link } from '../lib/router.jsx';
 
 export function GoogleG({ size = 18 }) {
   return (
@@ -11,14 +12,18 @@ export function GoogleG({ size = 18 }) {
   );
 }
 
-/** Shown in the Studio when the signed-in user has used all free edits. */
-export function OutOfEditsCard({ limit = 3 }) {
+/** Shown in the Studio when the signed-in user has no edits left. */
+export function OutOfEditsCard({ limit = 3, paid = false }) {
   return (
     <Card className="animate-fade-up flex flex-col items-center px-6 py-14 text-center sm:py-20">
-      <h3 className="font-display text-[26px] font-bold tracking-[-0.03em] text-ink">You’ve used your {limit} free edits</h3>
-      <p className="mt-2 max-w-[440px] text-[15px] leading-relaxed text-muted">
-        Thanks for trying AI Koorpu. More edits are coming soon. Your finished edits stay downloadable until they expire.
+      <h3 className="font-display text-[26px] font-bold tracking-[-0.03em] text-ink">{paid ? 'You’ve used all your edits' : `You’ve used your ${limit} free edits`}</h3>
+      <p className="mt-2 max-w-[460px] text-[15px] leading-relaxed text-muted">
+        {paid ? 'Pick a plan to keep editing.' : 'Get 3 more edits without the watermark for just ₹25, or pick Pro for 30 edits.'} Your finished edits stay downloadable until they expire.
       </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        {!paid && <Link to="/pricing?buy=feel_it" className="btn-primary inline-flex h-12 items-center rounded-[14px] px-6 text-[15px] font-medium">Get Feel It · ₹25</Link>}
+        <Link to="/pricing" className="btn-secondary inline-flex h-12 items-center rounded-[14px] px-5 text-[15px] font-medium">See all plans</Link>
+      </div>
     </Card>
   );
 }

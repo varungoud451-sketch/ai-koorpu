@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, config, authEnabled } from './config.js';
 import { getJob } from './jobs.js';
+import { PRODUCTS, PLAN_LABELS, freeAllowance } from './products.js';
 
 const FILE = path.join(DATA_DIR, 'users.json');
 let users = {};
@@ -69,22 +70,104 @@ export function recordCompletedEdit(userId, jobId) {
 }
 
 /** Completed edits + edits still in progress. Failed edits don't count. */
+function counts(u, id) {
+  if (u.completed.includes(id)) return true;
+  const j = getJob(id);
+  return Boolean(j && ['queued', 'running', 'awaiting_approval'].includes(j.status));
+}
+
 export function editsUsed(userId) {
   const u = users[userId];
   if (!u) return 0;
-  const inProgress = u.jobs.filter((id) => {
-    if (u.completed.includes(id)) return false;
-    const j = getJob(id);
-    return j && ['queued', 'running', 'awaiting_approval'].includes(j.status);
-  }).length;
-  return u.completed.length + inProgress;
+  return u.jobs.filter((id) => counts(u, id)).length;
 }
 
-/** { limited, used, left, limit } for the user. The limit applies only when Google login is on. */
+// ---------- credits: the free allowance (watermarked) and purchases (no watermark) ----------
+// Each started edit is tied to one credit bucket in u.jobCredit { jobId: bucketId }. Older edits without an entry count
+// against the free bucket. Paid buckets are used first (the one that expires soonest), then the free one.
+
+const activePurchase = (p, now = Date.now()) => !p.expiresAt || p.expiresAt > now;
+
+function buckets(u) {
+  const now = Date.now();
+  const map = u.jobCredit || {};
+  const usedBy = (bucketId) => u.jobs.filter((id) => (map[id] || 'free') === bucketId && counts(u, id)).length;
+  const paid = (u.purchases || [])
+    .filter((p) => activePurchase(p, now))
+    .map((p) => ({ id: p.id, plan: p.plan, label: PLAN_LABELS[p.plan] || p.plan, total: p.edits, used: usedBy(p.id), watermark: false, expiresAt: p.expiresAt || null }))
+    .sort((a, b) => (a.expiresAt || Infinity) - (b.expiresAt || Infinity));
+  const free = freeAllowance();
+  const list = [...paid, { id: 'free', plan: 'free', label: PLAN_LABELS.free, total: free.edits, used: usedBy('free'), watermark: free.watermark, expiresAt: null }];
+  return list.map((b) => ({ ...b, left: Math.max(0, b.total - b.used) }));
+}
+
+/** { limited, used, left, limit, watermark, credits } for the user. The limit applies only when sign-in is on. */
 export function quotaFor(userId) {
-  if (!authEnabled || userId === LOCAL_USER.id) return { limited: false, used: 0, left: null, limit: null };
-  const used = editsUsed(userId);
-  return { limited: true, used, left: Math.max(0, config.freeEdits - used), limit: config.freeEdits };
+  if (!authEnabled || userId === LOCAL_USER.id) return { limited: false, used: 0, left: null, limit: null, watermark: false, credits: [] };
+  const u = users[userId];
+  if (!u) {
+    const free = freeAllowance();
+    return { limited: true, used: 0, left: free.edits, limit: free.edits, watermark: true, credits: [] };
+  }
+  const list = buckets(u);
+  const next = list.find((b) => b.left > 0);
+  return {
+    limited: true,
+    used: list.reduce((n, b) => n + b.used, 0),
+    left: list.reduce((n, b) => n + b.left, 0),
+    limit: list.reduce((n, b) => n + b.total, 0),
+    // Whether the NEXT edit gets the watermark (true when only free edits are left).
+    watermark: next ? next.watermark : true,
+    credits: list.map(({ id, plan, label, total, used, left, watermark, expiresAt }) => ({ id, plan, label, total, used, left, watermark, expiresAt })),
+  };
+}
+
+/**
+ * Ties a starting edit to a credit. Returns { watermark } for the job. The local user (sign-in off) never gets one.
+ * Call after the quota check and before the job runs.
+ */
+export function assignCredit(userId, jobId) {
+  if (!authEnabled || userId === LOCAL_USER.id) return { watermark: false, bucket: null };
+  const u = users[userId];
+  if (!u) return { watermark: true, bucket: 'free' };
+  u.jobCredit ||= {};
+  if (!u.jobCredit[jobId]) {
+    const next = buckets(u).find((b) => b.left > 0);
+    u.jobCredit[jobId] = next ? next.id : 'free';
+    save();
+  }
+  const id = u.jobCredit[jobId];
+  return { watermark: id === 'free' ? freeAllowance().watermark : false, bucket: id };
+}
+
+/** The user's plan for features and labels: the best active purchase (max > pro), else free. */
+export function activePlan(userId) {
+  const u = users[userId];
+  const active = (u?.purchases || []).filter((p) => activePurchase(p));
+  if (active.some((p) => p.plan === 'max')) return 'max';
+  if (active.some((p) => p.plan === 'pro')) return 'pro';
+  return 'free';
+}
+
+export const hasPurchased = (userId, productId) => Boolean(users[userId]?.purchases?.some((p) => p.product === productId));
+export const listPurchases = (userId) => (users[userId]?.purchases || []).slice().reverse();
+
+/** Adds a paid purchase once (keyed by the Razorpay payment id). Returns the purchase. */
+export function grantPurchase(userId, { paymentId, orderId, productId, amount }) {
+  const u = users[userId];
+  const product = PRODUCTS[productId];
+  if (!u || !product) throw new Error('Unknown user or product.');
+  u.purchases ||= [];
+  const existing = u.purchases.find((p) => p.id === paymentId);
+  if (existing) return existing;
+  const now = Date.now();
+  const purchase = {
+    id: paymentId, orderId, product: productId, plan: product.plan, edits: product.edits, amount,
+    startsAt: now, expiresAt: product.days ? now + product.days * 86400000 : null,
+  };
+  u.purchases.push(purchase);
+  save();
+  return purchase;
 }
 
 /**

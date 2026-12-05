@@ -7,7 +7,7 @@ import { DATA_DIR, config } from './config.js';
 
 const FILE = path.join(DATA_DIR, 'signups.json');
 const EMAIL_RE = /^[^\s@<>"'()]{1,64}@[^\s@<>"'()]{1,190}\.[a-z]{2,}$/i;
-export const WAITLIST_PLANS = ['pro', 'max'];
+export const WAITLIST_PLANS = ['feel_it', 'pro', 'max'];
 
 export const isEmail = (s) => typeof s === 'string' && s.length <= 254 && EMAIL_RE.test(s.trim());
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);

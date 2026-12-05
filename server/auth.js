@@ -5,6 +5,7 @@ import { config, authRequired, demoMode, googleConfigured, isProduction } from '
 import { recordSignup } from './signups.js';
 import { upsertGoogleUser, createGuestUser, getUser, LOCAL_USER, quotaFor } from './users.js';
 import { planOf, featuresFor } from './plans.js';
+import { PLAN_LABELS } from './products.js';
 
 const SESSION_COOKIE = 'koorpu_session';
 const STATE_COOKIE = 'koorpu_oauth_state';
@@ -95,7 +96,8 @@ export function protectPages(req, res, next) {
 export function requireQuota(req, res, next) {
   const q = quotaFor(req.user.id);
   if (q.limited && q.left <= 0) {
-    return res.status(403).json({ error: `You’ve used your ${q.limit} free edits.`, code: 'quota_exhausted' });
+    const paid = q.credits?.some((c) => c.plan !== 'free');
+    return res.status(403).json({ error: paid ? 'You’ve used all your edits. Buy more on the Pricing page.' : `You’ve used your ${q.limit} free edits. Get 3 more without a watermark for ₹25 on the Pricing page.`, code: 'quota_exhausted' });
   }
   next();
 }
@@ -121,6 +123,13 @@ function redirectUri(req) {
   return `${base}/auth/google/callback`;
 }
 
+function planLabelFor(user) {
+  if (!user || user.id === LOCAL_USER.id) return user ? 'Unlimited' : 'Free';
+  const plan = planOf(user);
+  if (plan !== 'free') return PLAN_LABELS[plan];
+  return quotaFor(user.id).credits?.some((c) => c.plan === 'feel_it' && c.left > 0) ? PLAN_LABELS.feel_it : PLAN_LABELS.free;
+}
+
 export function authRoutes(app) {
   app.get('/api/me', (req, res) => {
     const signedIn = Boolean(req.user && req.user.id !== LOCAL_USER.id);
@@ -137,6 +146,8 @@ export function authRoutes(app) {
       canUseStudio: Boolean(req.user),
       quota: req.user ? quotaFor(req.user.id) : { limited: true, used: 0, left: config.freeEdits, limit: config.freeEdits },
       plan: planOf(req.user),
+      // Name for the account menu: the best active paid plan, "Feel It" while its edits last, else Free.
+      planLabel: planLabelFor(req.user),
       features: featuresFor(req.user),
     });
   });

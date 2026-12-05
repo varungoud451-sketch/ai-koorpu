@@ -119,8 +119,22 @@ access (in demo mode) still works.
   `node scripts/add-to-showcase.js <jobId> --title "Back pain explainer" --category clinics --language Telugu`
   (categories: clinics, podcasts, education, business, creators; `--version 2`, `--no-before`; `--list`, `--remove <id>`).
   It copies the edit, a short raw "before" clip and a poster frame. With no videos the page shows a "coming soon" card.
-- **Pricing** (`/pricing`): plans and prices live in `web/src/data/plans.js`. Payments are not live: Pro and Max open a
-  waitlist form (`POST /api/waitlist`, 5 per hour per address).
+- **Pricing** (`/pricing`): prices and edit counts live in `server/products.js` (the page reads `GET /api/plans`; texts in
+  `web/src/data/plans.js`). **Free**: 3 edits with an "AI Koorpu" watermark. **Feel It**: ₹25 once, 3 edits without the
+  watermark, once per account. **Pro / Max**: ₹499 / ₹1,499 for 30 days (30 / 100 edits) or a year. Every payment is
+  one-time (no auto-renew). Paid edits are used before free ones. Without Razorpay keys the buttons open a waitlist.
+- **Watermark** (`server/watermark.js`): after rendering a free edit (and each of its revisions) the server burns
+  "AI Koorpu" into the lower-right corner. The clean render is kept as `clean_v<N>.mp4` (never served) so revisions don't
+  stack the mark.
+- **Payments: Razorpay** (`server/payments.js`, Standard Checkout: UPI QR, UPI apps, cards, netbanking, wallets). The
+  server creates the order from its own price, the browser opens Razorpay, and the server checks Razorpay's signature
+  before adding edits. If the window is closed after paying, `POST /api/payments/sync` asks Razorpay and adds paid orders.
+  Orders: `payments.json`; purchases: `users.json` (both git-ignored). Buying needs a Google account (guests are refused).
+  Setup (free, no monthly fee; Razorpay keeps about 2% of each real payment):
+  1. Sign up at **dashboard.razorpay.com** (Google sign-in works). Test mode is available straight away.
+  2. **Account & Settings → API Keys → Generate Test Key**. Copy the Key ID (`rzp_test_…`) and Key Secret into
+     `RAZORPAY_KEY_ID=` / `RAZORPAY_KEY_SECRET=` in `.env`, restart. Test payments use Razorpay's test UPI/cards; no money moves.
+  3. For real money, finish Razorpay's activation (KYC, bank account, website), then generate **Live** keys and swap them in.
 - **Sign-up list:** every Google sign-in and waitlist email is saved once to `signups.json` (git-ignored). If
   `SHEETS_WEBHOOK_URL` is set, each one is also sent once to a Google Sheet. Setup (free): create a Google Sheet →
   Extensions → Apps Script → paste `scripts/google-sheets-signups.gs` → Deploy → New deployment → Web app, Execute as
@@ -281,5 +295,6 @@ redirects, the timeout, size and type checks, the licence filter, and provider f
 `node scripts/notify-test.js` checks notifications in dry-run mode (no email leaves the PC): validation, both email
 templates (saved to `test-output/email-*.html`), the 48-hour watch link, channel independence, unsubscribe and rate limits.
 Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.
+`node scripts/payments-test.js` checks edit credits, the watermark rule and Razorpay payments against a local fake Razorpay.
 `node scripts/site-pages-test.js` checks the public pages, the Showcase API and media, the waitlist and the sign-up list.
 `node scripts/browser-notify-test.js` checks when the Studio shows a browser notification.

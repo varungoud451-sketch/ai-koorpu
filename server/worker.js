@@ -9,6 +9,7 @@ import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog, OUTPUT_L
 import { prepareMedia } from './media.js';
 import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, writeCredits, configuredSources } from './assets.js';
 import { fallbackGraphic } from './graphics.js';
+import { applyWatermark, cleanSource } from './watermark.js';
 
 // Only what the edit needs: ffmpeg/ffprobe (network-guarded, see server/bin), the local plan builder,
 // a few harmless shell helpers, and file tools in the job folder. No web tools, no curl.
@@ -278,6 +279,16 @@ async function completeIfRendered(jobId, res) {
     // Keep each version so later revisions can be compared or rolled back.
     fs.copyFileSync(out, path.join(jobDir(jobId), 'output_v1.mp4'));
     addLog(jobId, `✓ Rendered output.mp4 (${duration.toFixed(1)}s)`);
+    if (getJob(jobId)?.watermark) {
+      try {
+        addLog(jobId, '▸ Adding the AI Koorpu watermark (free edit)…');
+        await applyWatermark(jobDir(jobId), 1);
+      } catch (err) {
+        addLog(jobId, `✕ ${err.message}`);
+        updateJob(jobId, { status: 'error', error: 'The edit was made, but adding the watermark failed. Please try again.' });
+        return false;
+      }
+    }
     advanceStage(jobId, 'done');
     const done = updateJob(jobId, { status: 'done', progress: 100, version: 1, error: null, outputSeconds: Math.round(duration * 10) / 10 });
     // A free edit is used up only when an edit actually succeeds.
@@ -617,7 +628,8 @@ export function startRevision(jobId, message) {
 
     // Snapshot so a failed revision leaves the current version untouched.
     if (fs.existsSync(plan)) fs.copyFileSync(plan, path.join(dir, `plan_v${v}.json`));
-    fs.copyFileSync(path.join(dir, `output_v${v}.mp4`), out);
+    // Start from the unmarked render, so a free edit's watermark never stacks.
+    fs.copyFileSync(cleanSource(dir, v), out);
     const before = fs.statSync(out).mtimeMs;
 
     updateJob(jobId, { status: 'running' });
@@ -637,6 +649,10 @@ export function startRevision(jobId, message) {
 
       const version = v + 1;
       fs.copyFileSync(out, path.join(dir, `output_v${version}.mp4`));
+      if (job.watermark) {
+        addLog(jobId, '▸ Adding the AI Koorpu watermark (free edit)…');
+        await applyWatermark(dir, version);
+      }
       const reply = extractReply(res.result);
       fs.writeFileSync(path.join(dir, 'chat.json'), JSON.stringify([...history, { version, message, reply }], null, 2));
       addLog(jobId, `✓ Rendered v${version} (${duration.toFixed(1)}s)`);
@@ -646,7 +662,7 @@ export function startRevision(jobId, message) {
     } catch (err) {
       // Roll back to the last good version.
       if (fs.existsSync(path.join(dir, `plan_v${v}.json`))) fs.copyFileSync(path.join(dir, `plan_v${v}.json`), plan);
-      fs.copyFileSync(path.join(dir, `output_v${v}.mp4`), out);
+      fs.copyFileSync(cleanSource(dir, v), out);
       addLog(jobId, `✕ Revision failed: ${err.message}`);
       updateJob(jobId, { status: 'done', stage: 'done', progress: 100 });
       throw err;

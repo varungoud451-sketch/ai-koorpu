@@ -37,6 +37,11 @@ export const config = {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
   },
   sessionSecret: process.env.SESSION_SECRET || '',
+  // Razorpay (payments): Key ID + Key Secret from dashboard.razorpay.com → Account & Settings → API Keys.
+  // rzp_test_… keys = test mode (no real money); rzp_live_… = real payments (after Razorpay activates the account).
+  razorpay: /^rzp_(test|live)_\w+$/.test((process.env.RAZORPAY_KEY_ID || '').trim()) && (process.env.RAZORPAY_KEY_SECRET || '').trim()
+    ? { keyId: process.env.RAZORPAY_KEY_ID.trim(), keySecret: process.env.RAZORPAY_KEY_SECRET.trim() }
+    : { keyId: '', keySecret: '' },
   // Google Sheet for the sign-up list (Google sign-ins + Pricing waitlist): a Google Apps Script web app URL.
   sheetsWebhookUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test((process.env.SHEETS_WEBHOOK_URL || '').trim())
     ? process.env.SHEETS_WEBHOOK_URL.trim()

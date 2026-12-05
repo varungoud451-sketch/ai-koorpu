@@ -72,3 +72,10 @@ export const watchVideoUrl = (token, v, download = false) => `/api/watch/${encod
 // Public pages: Showcase videos and the Pricing waitlist.
 export const getShowcase = () => request('GET', '/api/showcase');
 export const joinWaitlist = (email, plan) => request('POST', '/api/waitlist', { email, plan });
+
+// Plans and payments (Razorpay).
+export const getPlans = () => request('GET', '/api/plans');
+export const getBilling = () => request('GET', '/api/billing');
+export const createOrder = (product) => request('POST', '/api/payments/order', { product });
+export const verifyPayment = (resp) => request('POST', '/api/payments/verify', resp);
+export const syncPayments = () => request('POST', '/api/payments/sync');

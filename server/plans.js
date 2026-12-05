@@ -1,6 +1,7 @@
-// Plans and which features they unlock. Payments are not built yet: a user's plan is the `plan` field in users.json
-// ("free" when missing). The local user (sign-in off, your own computer) has every feature.
+// Plans and which features they unlock. A user's plan is their best active purchase (server/users.js activePlan), or a
+// `plan` field set by hand in users.json, else "free". The local user (sign-in off, your own computer) has every feature.
 import { config } from './config.js';
+import { activePlan } from './users.js';
 
 export const PLANS = {
   free: { rank: 0, label: 'Free' },
@@ -21,7 +22,9 @@ const PAID_ONLY = {
 export function planOf(user) {
   if (!user) return 'free';
   if (user.id === 'local') return 'max';
-  return PLANS[user.plan] ? user.plan : 'free';
+  const manual = PLANS[user.plan] ? user.plan : 'free';
+  const bought = activePlan(user.id);
+  return PLANS[bought].rank > PLANS[manual].rank ? bought : manual;
 }
 
 /** { allowed, requiredPlan, paidOnly } for one feature and user. */

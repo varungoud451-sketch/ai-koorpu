@@ -67,7 +67,7 @@ function AccountMenu({ me }) {
           </div>
           <div className="mx-3 mb-2 rounded-[12px] bg-canvas px-3 py-2.5">
             <div className="flex items-center justify-between text-[12px]">
-              <span className="font-medium text-ink">{guest ? 'Demo' : 'Free plan'}</span>
+              <span className="font-medium text-ink">{guest ? 'Demo' : `${me.planLabel || 'Free'} plan`}</span>
               {me.quota?.limited && <span className="text-muted">{me.quota.left} of {me.quota.limit} edits left</span>}
             </div>
             {me.quota?.limited && (

@@ -4,6 +4,7 @@ import Progress from '../components/Progress.jsx';
 import Result from '../components/Result.jsx';
 import ChatDock from '../components/ChatDock.jsx';
 import { OutOfEditsCard } from '../components/SignIn.jsx';
+import { Link } from '../lib/router.jsx';
 import { useUploads } from '../lib/useUploads.js';
 import { useJob } from '../lib/useJob.js';
 import NotifyCard, { DEFAULT_PREFS, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
@@ -185,12 +186,15 @@ export default function StudioPage({ me, refreshMe }) {
             {me?.quota?.limited && !jobId && (
               <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-[13px] text-muted">
                 <span className={`size-1.5 rounded-full ${me.quota.left ? 'bg-success' : 'bg-danger'}`} aria-hidden="true" />
-                {me.quota.left} of {me.quota.limit} free edits left
+                {me.quota.left} of {me.quota.limit} edits left
+                {me.quota.left > 0 && (me.quota.watermark
+                  ? <> · next edit has the AI Koorpu watermark · <Link to="/pricing" className="font-medium text-orange-ink hover:underline">Remove for ₹25</Link></>
+                  : <> · no watermark</>)}
               </p>
             )}
           </div>
 
-          {!jobId && outOfEdits && <OutOfEditsCard limit={me.quota.limit} />}
+          {!jobId && outOfEdits && <OutOfEditsCard limit={me.quota.limit} paid={me.quota.credits?.some((c) => c.plan !== 'free')} />}
           {!jobId && !outOfEdits && (
             <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} options={options} onOptionsChange={setOptions} sources={sources}
               notesCard={<NotesCard value={notes} onChange={setNotes} locked={notesLocked} onLocked={() => setUpgradeOpen(true)} />}
