@@ -345,6 +345,51 @@ async function reviewBrief(jobId) {
   addLog(jobId, `✓ Requests checked: ${n('done')} done, ${n('partly')} partly, ${n('not_possible')} not possible${n('unchecked') ? `, ${n('unchecked')} not checked` : ''}.`);
 }
 
+/**
+ * Moves an MP4/MOV index (moov) to the front, without re-encoding, so the reference plays at once in the browser
+ * even over a slow public link. Skips files that are already streamable; any problem leaves the file as it was.
+ */
+function makeStreamable(dir, rel) {
+  const file = path.join(dir, rel);
+  if (!/\.(mp4|mov|m4v)$/i.test(rel) || !fs.existsSync(file)) return Promise.resolve();
+  try {
+    // Top-level boxes: if "moov" comes before "mdat" the file already streams.
+    const fd = fs.openSync(file, 'r');
+    const head = Buffer.alloc(16);
+    let pos = 0;
+    const size = fs.fstatSync(fd).size;
+    let order = '';
+    for (let i = 0; i < 20 && pos + 8 <= size; i++) {
+      fs.readSync(fd, head, 0, 16, pos);
+      let len = head.readUInt32BE(0);
+      const type = head.toString('latin1', 4, 8);
+      if (len === 1) len = Number(head.readBigUInt64BE(8));
+      if (type === 'moov' || type === 'mdat') {
+        order = type;
+        break;
+      }
+      if (len < 8) break;
+      pos += len;
+    }
+    fs.closeSync(fd);
+    if (order !== 'mdat') return Promise.resolve();
+  } catch {
+    return Promise.resolve();
+  }
+  const tmp = `${file}.faststart${path.extname(rel)}`;
+  return new Promise((resolve) => {
+    execFile(config.ffmpegPath, ['-v', 'error', '-y', '-i', file, '-map', '0', '-c', 'copy', '-movflags', '+faststart', tmp], { windowsHide: true, timeout: 120000 }, (err) => {
+      try {
+        if (!err && fs.statSync(tmp).size > 0) fs.renameSync(tmp, file);
+        else fs.rmSync(tmp, { force: true });
+      } catch {
+        fs.rmSync(tmp, { force: true });
+      }
+      resolve();
+    });
+  });
+}
+
 /** Step 1: transcribe, analyse, plan (and render unless internet assets may be requested). */
 export function startEdit(jobId) {
   return enqueue(async () => {
@@ -359,6 +404,7 @@ export function startEdit(jobId) {
     const controller = new AbortController();
     controllers.set(jobId, controller);
     try {
+      await makeStreamable(dir, job.files.reference.path);
       addLog(jobId, '▸ Preparing media (speech-to-text and pause detection)…');
       const start = STAGES_START.preparing;
       const index = await prepareMedia(dir, job, (l) => addLog(jobId, l), {

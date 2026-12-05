@@ -301,8 +301,11 @@ app.get('/api/jobs/:id', withJob, (req, res) => res.json(publicJob(req.job)));
 // Server-Sent Events: replays recent log lines, then streams new ones and status changes.
 app.get('/api/jobs/:id/events', withJob, (req, res) => {
   const { id } = req.job;
-  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  // no-transform + X-Accel-Buffering: proxies and tunnels (e.g. the Cloudflare demo link) must not compress or hold
+  // back the stream. The padding comment pushes the first bytes past any small proxy buffer.
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();
+  res.write(`: ${' '.repeat(2048)}\n\n`);
 
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   send('status', publicJob(req.job));
