@@ -1,4 +1,4 @@
-// A tiny client-side router (history API). Pages: / /signin /studio /edits /settings /terms /privacy.
+// A tiny client-side router (history API). Pages: / /showcase /pricing /about /signin /studio /edits /settings /terms /privacy /v/<token>.
 import { useEffect, useState } from 'react';
 
 const read = () => ({ path: window.location.pathname, search: window.location.search, hash: window.location.hash });

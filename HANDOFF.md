@@ -39,7 +39,7 @@ writes `test-output/graphics-sheet.png`), `node scripts/asset-safety-test.js` (n
 Documented in `.env.example`. Never commit `.env`, `.claude-home/`, `.session-secret`, `users.json`.
 
 ## Access flow
-`/`, `/terms`, `/privacy` public. `/signin` page (Google + "Continue as guest (demo)"). `/studio`, `/edits`, `/settings`
+`/`, `/showcase`, `/pricing`, `/about`, `/terms`, `/privacy` public (unknown paths → 404 page). `/signin` page (Google + "Continue as guest (demo)"). `/studio`, `/edits`, `/settings`
 protected: server redirects to `/signin?next=…`; every jobs/upload/chat API returns 401 without a session; jobs are owner-only.
 - `AUTH_REQUIRED=true`: sign-in required; `false`: single local user, no limit (prod refuses the API in that case).
 - `DEMO_MODE=true`: guest button; guests = browser-session account with the same 3 edits. `false`: hidden + refused.
@@ -113,8 +113,15 @@ login/quota tests (18 checks) · Graphics Engine (4 templates, 9:16 + 16:9, tran
   start, works only while this PC and the app run. Guest sign-in works through it; Google sign-in needs that exact
   `…/auth/google/callback` added in Google Cloud (and PUBLIC_URL), so use guests for the judges or a fixed domain later.
 
+## Public site (2026-12-05)
+Home (hero, how it works, features, showcase preview, pricing, FAQ, call to action) · `/showcase` (server/showcase.js,
+`scripts/add-to-showcase.js`, files in git-ignored `showcase/`; empty for now) · `/pricing` (web/src/data/plans.js,
+waitlist → server/signups.js) · `/about` · menu with a phone menu · new footer · browser notifications card in the Studio.
+Sign-up list: Google sign-ins + waitlist → `signups.json`, plus a Google Sheet when `SHEETS_WEBHOOK_URL` is set (not set
+yet; the owner must deploy the Apps Script). Tests: `scripts/site-pages-test.js`, `scripts/browser-notify-test.js`.
+
 ## NOT started
-Pro plan/payments (Pricing shows "Coming soon") · real email/contact on Terms/Privacy ·
+Payments (Pro/Max show a waitlist) · Showcase videos (need the owner's choice and permission) ·
 Docker image has no faster-whisper (falls back to whisper-cli).
 
 ## Known bugs / caveats

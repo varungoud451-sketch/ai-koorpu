@@ -15,3 +15,8 @@ cache/
 # Test renders and benchmarks
 test-output/
 notify.json
+
+# Sign-up list and Showcase videos
+signups.json
+signups.json.tmp
+showcase/

@@ -15,6 +15,8 @@ import { cleanNote, STYLE_PREFS } from './notes.js';
 import { notifyStatusLine, channelModes } from './notify/index.js';
 import { readWatchToken, unsubscribe, resubscribe } from './notify/store.js';
 import { cleanPrefs, maskEmail } from './notify/validate.js';
+import { recordSignup, waitlistLimited, WAITLIST_PLANS, sheetsMode } from './signups.js';
+import { publicShowcase, showcaseFile } from './showcase.js';
 
 const app = express();
 app.set('trust proxy', true); // behind the host's HTTPS proxy
@@ -86,6 +88,23 @@ ${body}<p><a href="/" style="color:#2347FF;font-weight:600;text-decoration:none"
 }
 app.get('/unsubscribe/:token', tokenRateLimit, unsubscribePage);
 app.post('/unsubscribe/:token', tokenRateLimit, unsubscribePage); // one-click unsubscribe (List-Unsubscribe-Post)
+
+// ---------- public: Showcase videos and the Pricing waitlist ----------
+app.get('/api/showcase', (_req, res) => res.json({ videos: publicShowcase() }));
+app.get('/showcase-media/:name', tokenRateLimit, (req, res) => {
+  const file = showcaseFile(req.params.name);
+  if (!file) return res.status(404).type('text').send('Not found');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.sendFile(file);
+});
+app.post('/api/waitlist', (req, res) => {
+  if (waitlistLimited(req.ip)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  const plan = String(req.body?.plan || '').toLowerCase();
+  if (!WAITLIST_PLANS.includes(plan)) return res.status(400).json({ error: 'Please choose a plan.' });
+  const result = recordSignup({ email: req.body?.email, name: req.body?.name, source: 'pricing-waitlist', plan, page: '/pricing' });
+  if (!result.ok) return res.status(400).json({ error: result.error });
+  res.json({ ok: true });
+});
 
 // Everything below under /api needs a signed-in user (or the local user when login is off).
 app.use('/api', (req, res, next) => (req.path === '/config' ? next() : requireUser(req, res, next)));
@@ -388,6 +407,7 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`Claude Code: ${config.claudeBin}`);
   console.log(`Sign-in required: ${authEnabled ? 'yes' : 'no (single local user)'} · Google: ${googleConfigured ? `configured (redirect ${config.publicUrl || `http://localhost:${config.port}`}/auth/google/callback)` : 'not configured'} · Demo guests: ${demoMode ? 'on' : 'off'}`);
   console.log(`Notifications: ${notifyStatusLine()}`);
+  console.log(`Sign-up list: ${sheetsMode()}`);
   if (isProduction && !authEnabled) console.warn('WARNING: production with AUTH_REQUIRED off. The API is disabled until sign-in is turned on.');
   startCleanup();
 });

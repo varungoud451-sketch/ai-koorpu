@@ -1,5 +1,6 @@
 import { ArrowRight, Check } from 'lucide-react';
 import TimelineVisual from './TimelineVisual.jsx';
+import { Link } from '../lib/router.jsx';
 
 const POINTS = ['No editing skills needed', 'Download as MP4', 'Files deleted within 2 hours'];
 
@@ -35,9 +36,9 @@ export default function Hero({ onStart }) {
               Start editing
               <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
             </button>
-            <a href="#how" className="btn-secondary inline-flex h-12 items-center rounded-[14px] px-5 text-[15px] font-medium">
-              How it works
-            </a>
+            <Link to="/showcase" className="btn-secondary inline-flex h-12 items-center rounded-[14px] px-5 text-[15px] font-medium">
+              See our edits
+            </Link>
           </div>
 
           <ul className="mt-8 flex animate-fade-up flex-wrap gap-x-5 gap-y-2 [animation-delay:320ms]">

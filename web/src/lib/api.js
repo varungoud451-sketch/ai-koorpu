@@ -68,3 +68,7 @@ export const getNotifySettings = () => request('GET', '/api/settings/notificatio
 export const saveNotifySettings = (prefs) => request('PUT', '/api/settings/notifications', prefs);
 export const getWatch = (token) => request('GET', `/api/watch/${encodeURIComponent(token)}`);
 export const watchVideoUrl = (token, v, download = false) => `/api/watch/${encodeURIComponent(token)}/video?v=${v}${download ? '&download=1' : ''}`;
+
+// Public pages: Showcase videos and the Pricing waitlist.
+export const getShowcase = () => request('GET', '/api/showcase');
+export const joinWaitlist = (email, plan) => request('POST', '/api/waitlist', { email, plan });

@@ -37,6 +37,10 @@ export const config = {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
   },
   sessionSecret: process.env.SESSION_SECRET || '',
+  // Google Sheet for the sign-up list (Google sign-ins + Pricing waitlist): a Google Apps Script web app URL.
+  sheetsWebhookUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test((process.env.SHEETS_WEBHOOK_URL || '').trim())
+    ? process.env.SHEETS_WEBHOOK_URL.trim()
+    : '',
   claudeModel: process.env.CLAUDE_MODEL || '',
   claudeBin: process.env.CLAUDE_BIN || findClaudeBin(),
   // Claude Code's state (and, locally, its sign-in) lives under DATA_DIR/.claude-home.

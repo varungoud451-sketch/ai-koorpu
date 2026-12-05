@@ -93,7 +93,7 @@ media providers. Pexels/Pixabay/Unsplash keys are optional extras.
 
 | Page | Who can open it |
 | --- | --- |
-| `/` Home, `/terms`, `/privacy` | Everyone |
+| `/` Home, `/showcase`, `/pricing`, `/about`, `/terms`, `/privacy`, `/v/<token>` | Everyone |
 | `/signin` | Everyone (signed-in users are sent on to `/studio`) |
 | `/studio`, `/edits`, `/settings` | Signed-in users only. Signed-out visitors are redirected by the server to `/signin?next=…` and returned there after signing in |
 
@@ -111,6 +111,21 @@ Two switches in `.env`:
 
 If `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are empty, the Google button is shown disabled with a short note, and guest
 access (in demo mode) still works.
+
+### Showcase, Pricing waitlist and the sign-up list
+
+- **Showcase** (`/showcase`, and 4 videos on Home) lists finished edits from `showcase/showcase.json` (git-ignored, with
+  the video files next to it). Add only edits the people in them agreed to show:
+  `node scripts/add-to-showcase.js <jobId> --title "Back pain explainer" --category clinics --language Telugu`
+  (categories: clinics, podcasts, education, business, creators; `--version 2`, `--no-before`; `--list`, `--remove <id>`).
+  It copies the edit, a short raw "before" clip and a poster frame. With no videos the page shows a "coming soon" card.
+- **Pricing** (`/pricing`): plans and prices live in `web/src/data/plans.js`. Payments are not live: Pro and Max open a
+  waitlist form (`POST /api/waitlist`, 5 per hour per address).
+- **Sign-up list:** every Google sign-in and waitlist email is saved once to `signups.json` (git-ignored). If
+  `SHEETS_WEBHOOK_URL` is set, each one is also sent once to a Google Sheet. Setup (free): create a Google Sheet →
+  Extensions → Apps Script → paste `scripts/google-sheets-signups.gs` → Deploy → New deployment → Web app, Execute as
+  *Me*, Access *Anyone* → copy the `…/exec` URL into `SHEETS_WEBHOOK_URL=` and restart. Rows arrive in the **Signups** tab.
+  Rows that fail to send stay in `signups.json` and are retried on that person's next sign-in.
 
 ### Google sign-in setup
 
@@ -266,3 +281,5 @@ redirects, the timeout, size and type checks, the licence filter, and provider f
 `node scripts/notify-test.js` checks notifications in dry-run mode (no email leaves the PC): validation, both email
 templates (saved to `test-output/email-*.html`), the 48-hour watch link, channel independence, unsubscribe and rate limits.
 Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.
+`node scripts/site-pages-test.js` checks the public pages, the Showcase API and media, the waitlist and the sign-up list.
+`node scripts/browser-notify-test.js` checks when the Studio shows a browser notification.

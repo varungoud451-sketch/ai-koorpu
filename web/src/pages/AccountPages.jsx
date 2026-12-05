@@ -287,9 +287,11 @@ const LEGAL = {
       ['Your videos', 'Uploaded videos and finished edits are stored only to make your edit and are deleted automatically within 2 hours. If we email or WhatsApp you a link to your edit, the finished edit is kept until that link expires, 48 hours after it was sent, and then deleted.'],
       ['Notes for the editor', 'Notes you write for the editor are used only to make that edit and its revisions. They are stored as plain text with the job and deleted together with its files. General style wishes from them (for example "prefers bigger captions") may be remembered to guide your next edits; you can see and clear them in Settings, and we never save personal details from your notes.'],
       ['Notifications', 'If you ask to be notified, we store the email address (and, only if you agree, the WhatsApp number) you give us and use it only to tell you when your edit is ready or did not finish. Every email has an unsubscribe link, and you can turn notifications off in Settings at any time. Watch links are private, random and expire after 48 hours.'],
+      ['Sign-up list', 'When you sign in with Google, or join the waitlist for a paid plan, we add your email address (and, for Google sign-in, your name) to our sign-up list, kept in a private Google Sheet. We use it only to tell you about AI Koorpu, such as when paid plans open. Ask us and we will remove you.'],
+      ['Showcase', 'Videos on the Showcase page are added only with permission from the people in them.'],
       ['Processing', 'Your video is analysed by AI on our server to plan the edit. We don’t sell your data or use your videos for advertising.'],
       ['Cookies', 'We use one sign-in cookie to keep you logged in. No tracking or advertising cookies.'],
-      ['Contact', 'Questions or deletion requests: contact the AI Koorpu team.'],
+      ['Contact', 'Questions or deletion requests: email aikoorpuofficial@gmail.com.'],
     ],
   },
 };

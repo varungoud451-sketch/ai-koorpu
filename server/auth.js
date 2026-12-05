@@ -2,6 +2,7 @@
 // Sessions are signed, HttpOnly cookies. When AUTH_REQUIRED is off, everyone is the local user.
 import crypto from 'node:crypto';
 import { config, authRequired, demoMode, googleConfigured, isProduction } from './config.js';
+import { recordSignup } from './signups.js';
 import { upsertGoogleUser, createGuestUser, getUser, LOCAL_USER, quotaFor } from './users.js';
 import { planOf, featuresFor } from './plans.js';
 
@@ -191,6 +192,11 @@ export function authRoutes(app) {
       if (!valid) return fail('google_failed');
       if (!claims.email_verified) return fail('email_unverified');
       const user = upsertGoogleUser({ sub: claims.sub, email: claims.email, name: claims.name || claims.email, picture: claims.picture || '' });
+      try {
+        recordSignup({ email: claims.email, name: claims.name || '', source: 'google-signin', page: next });
+      } catch (err) {
+        console.warn('[signups] could not record a sign-in:', err.message);
+      }
       res.set('Set-Cookie', [
         cookie(SESSION_COOKIE, makeSession(user.id, SESSION_DAYS), { maxAge: SESSION_DAYS * 86400, req }),
         cookie(STATE_COOKIE, '', { maxAge: 0, req }),
