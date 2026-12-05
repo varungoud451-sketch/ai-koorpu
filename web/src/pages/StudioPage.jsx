@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import UploadArea from '../components/UploadArea.jsx';
 import Progress from '../components/Progress.jsx';
 import Result from '../components/Result.jsx';
@@ -9,6 +9,8 @@ import { useJob } from '../lib/useJob.js';
 import NotifyCard, { DEFAULT_PREFS, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import NotesCard from '../components/NotesCard.jsx';
 import UpgradeModal from '../components/UpgradeModal.jsx';
+import BrowserNotifyCard from '../components/BrowserNotifyCard.jsx';
+import { jobNotification, showBrowserNotification } from '../lib/browserNotify.js';
 import { getConfig, getNotifySettings, sendChat, startJob } from '../lib/api.js';
 
 export const JOB_KEY = 'koorpu:job';
@@ -146,6 +148,15 @@ export default function StudioPage({ me, refreshMe }) {
     setMessages((m) => [...m, { role: 'assistant', text: `I couldn’t do everything from your notes:\n${lines}\nTell me if you’d like something else instead.` }]);
     setUnread(true);
   }, [jobId, review]);
+  // Browser notification when the edit (or a revision) finishes, needs approval or fails, if the user allowed it.
+  const prevJob = useRef(null);
+  useEffect(() => {
+    if (!job) return;
+    const note = jobNotification(prevJob.current, job);
+    prevJob.current = { id: job.id, status: job.status, version: job.version };
+    if (note) showBrowserNotification(note.title, note.body, { tag: `koorpu-${job.id}` });
+  }, [job]);
+
   useEffect(() => {
     if (hasResult) refreshMe();
   }, [hasResult, refreshMe]);
@@ -201,6 +212,7 @@ export default function StudioPage({ me, refreshMe }) {
             />
           )}
           {jobId && !job && <div className="rounded-[20px] border border-line bg-white p-10 text-[14px] text-muted" aria-live="polite">Connecting…</div>}
+          {working && <BrowserNotifyCard className="mb-5" />}
           {jobId && job && !hasResult && <Progress job={job} logs={logs} onRestart={restart} connectionError={connectionError} />}
           {hasResult && <Result job={job} revising={revising} onRestart={restart} onOpenChat={() => openChat(true)} />}
         </div>
