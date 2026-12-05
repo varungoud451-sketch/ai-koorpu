@@ -11,7 +11,10 @@ fs.mkdirSync(DATA, { recursive: true });
 process.env.DATA_DIR = DATA;
 process.env.WHATSAPP_PROVIDER = 'dry_run';
 const realSendTo = process.argv.includes('--send-to') ? process.argv[process.argv.indexOf('--send-to') + 1] : null;
-if (!realSendTo) process.env.EMAIL_PROVIDER = 'dry_run';
+// The checks always run in dry_run (instant, nothing leaves the PC); --send-to sends one real email at the end
+// from a separate process that uses the real settings in .env.
+const realProvider = process.env.EMAIL_PROVIDER;
+process.env.EMAIL_PROVIDER = 'dry_run';
 
 const { isEmail, isE164, cleanPrefs, maskEmail, maskPhone } = await import('../server/notify/validate.js');
 const { readyEmail, failedEmail } = await import('../server/notify/templates.js');
@@ -170,16 +173,13 @@ check(store.readWatchToken('A'.repeat(22)) === null && store.readWatchToken('../
 
 // 8. Optional real send.
 if (realSendTo) {
-  if (emailProvider.mode !== 'smtp') console.log('SKIP  real send: SMTP_USER/SMTP_PASS not set (dry_run)');
-  else {
-    try {
-      const m = readyEmail({ watchUrl: 'https://example.com/v/test', unsubUrl: 'https://example.com/unsubscribe/test', qualityScore: 90 });
-      await emailProvider.send({ to: realSendTo, ...m, subject: `${m.subject} (test)` });
-      check(true, `real email sent to ${maskEmail(realSendTo)}`);
-    } catch (err) {
-      check(false, 'real email send', String(err.code || err.message).slice(0, 80));
-    }
-  }
+  const { spawnSync } = await import('node:child_process');
+  const env = { ...process.env, EMAIL_PROVIDER: realProvider || '' };
+  delete env.DATA_DIR;
+  const r = spawnSync(process.execPath, ['scripts/send-test-email.js', realSendTo], { env, encoding: 'utf8', timeout: 60000 });
+  const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
+  if (/not set up/.test(out)) console.log(`SKIP  real send: ${out}`);
+  else check(r.status === 0, `real email sent to ${maskEmail(realSendTo)}`, r.status === 0 ? '' : out.slice(-120));
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll notification checks passed');
