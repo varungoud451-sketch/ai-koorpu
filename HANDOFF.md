@@ -1,4 +1,4 @@
-# AI Koorpu: handoff (2026-12-03)
+# AI Koorpu: handoff (2026-12-06)
 
 **What it is:** a web app where a user uploads a *reference* video and *raw footage*; AI (Claude Code, headless) learns the
 reference's style and edits the whole footage that way. A chat assistant makes revisions (v1…v5). Built for a judged demo.
@@ -154,7 +154,21 @@ Studio "Background music" card (No music / Generated / My Music) → start body 
 `selection.json`; `build.js` mixes it in every render and export (trim or loop, fades, sidechain ducking, beat
 alignment; writes `music/mix.json`); `plan.audio.music` = {volume, start, fadeIn, fadeOut, duck, alignBeats, off}.
 Prompts get `{{MUSIC}}` (edit.md, revise.md). Page `/music` (web/src/pages/MusicPage.jsx). Test: `scripts/music-test.js` (57).
-Next: Part 3 Style Skills (wait for the owner's "next").
+
+## Style Skills (2026-12-06, Part 3 of 3)
+`server/skills.js`: Creator only (402 naming Creator otherwise), at most 2 skills (409 `skill_limit`). Train from 1–3
+example videos (≤ 200 MB each) and/or the user's own finished jobs, plus a brand kit (colours, font, caption case,
+handle) and notes (500 chars). Storage `DATA_DIR/skills/<sha256(user)[:24]>/skills.json` + `<id>/style_profile.json`
+(git-ignored); training runs Claude (no internet) with `prompts/skill.md` in `<id>/work/`, which is always deleted
+afterwards, so example videos are never kept. Improve = retrain on new examples + the current profile (a failed
+improvement keeps the old version). Routes `GET/POST /api/skills`, `POST /api/skills/:id/improve`,
+`PATCH/DELETE /api/skills/:id`; draft start takes `style: {source:'skill', skillId}` (no reference needed): the job
+gets `style_profile.json` + `skill.json`, edit.md gets `{{STYLE_SOURCE}}`, and after the render the Skill Critic
+(`prompts/skill-critic.md`) writes a 0–100 score with 4–7 aspects into `job.skill.review` (shown in the quality
+report with the skill's name). Pages: `/skills` (SkillsPage), Studio switch "Reference video / My Style Skill"
+(SkillChooser.jsx). Tests use a fake Claude (`CLAUDE_BIN=node`, `CLAUDE_BIN_ARGS='["scripts/fake-claude.js"]'`).
+Test: `scripts/skills-test.js` (46). Also fixed: pages now open at the top; "Start a new edit" no longer shows the
+old "Done" heading.
 
 ## NOT started
 Razorpay keys (owner's key page didn't work; UPI QR used instead) · real-money activation (KYC) · Pro auto-renew subscriptions · Showcase videos (need the owner's choice and permission) ·

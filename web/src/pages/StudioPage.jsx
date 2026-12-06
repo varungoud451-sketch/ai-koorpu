@@ -11,9 +11,10 @@ import NotifyCard, { DEFAULT_PREFS, prefsErrors, prefsFromServer, prefsPayload }
 import NotesCard from '../components/NotesCard.jsx';
 import UpgradeModal from '../components/UpgradeModal.jsx';
 import MusicPicker, { NO_MUSIC } from '../components/MusicPicker.jsx';
+import { StyleSwitch, SkillChooser } from '../components/SkillChooser.jsx';
 import BrowserNotifyCard from '../components/BrowserNotifyCard.jsx';
 import { jobNotification, showBrowserNotification } from '../lib/browserNotify.js';
-import { getConfig, getNotifySettings, sendChat, startJob } from '../lib/api.js';
+import { getConfig, getNotifySettings, getSkills, sendChat, startJob } from '../lib/api.js';
 
 export const JOB_KEY = 'koorpu:job';
 const chatKey = (id) => `koorpu:chat:${id}`;
@@ -39,6 +40,14 @@ export default function StudioPage({ me, refreshMe }) {
   const [notes, setNotes] = useState('');
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [music, setMusic] = useState(NO_MUSIC);
+  // Style source: the uploaded reference, or one of the user's Style Skills (Creator). /studio?skill=<id> preselects one.
+  const [style, setStyle] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get('skill');
+    return id && /^[a-f0-9]{12}$/.test(id) ? { source: 'skill', skillId: id } : { source: 'reference', skillId: null };
+  });
+  const [skillsState, setSkillsState] = useState(null);
+  const [skillUpgrade, setSkillUpgrade] = useState(false);
+  const closeSkillUpgrade = useCallback(() => setSkillUpgrade(false), []);
   const [musicUpgrade, setMusicUpgrade] = useState(null); // plan id when "My Music" is locked
   const closeMusicUpgrade = useCallback(() => setMusicUpgrade(null), []);
   const notesLocked = me?.features?.editing_notes?.allowed === false;
@@ -63,6 +72,28 @@ export default function StudioPage({ me, refreshMe }) {
       window.history.replaceState(null, '', '/studio');
     }
   }, []);
+
+  useEffect(() => {
+    getSkills()
+      .then((s) => {
+        setSkillsState(s);
+        setStyle((st) => {
+          if (st.source !== 'skill') return st;
+          if (!s.canUse) return { source: 'reference', skillId: null };
+          const ready = s.skills.filter((k) => k.status === 'ready');
+          return { source: 'skill', skillId: ready.some((k) => k.id === st.skillId) ? st.skillId : ready[0]?.id || null };
+        });
+      })
+      .catch(() => setSkillsState({ skills: [], canUse: false, requiredPlan: 'creator' }));
+    if (new URLSearchParams(window.location.search).get('skill')) window.history.replaceState(null, '', '/studio');
+  }, []);
+
+  const pickStyle = (source) => {
+    if (source === 'skill' && skillsState && !skillsState.canUse) return setSkillUpgrade(true);
+    if (source === 'reference') return setStyle({ source, skillId: null });
+    const ready = (skillsState?.skills || []).filter((k) => k.status === 'ready');
+    setStyle({ source, skillId: style.skillId || ready[0]?.id || null });
+  };
 
   useEffect(() => {
     getConfig().then((c) => setSources(c.assetSources || [])).catch(() => setSources(null));
@@ -103,14 +134,17 @@ export default function StudioPage({ me, refreshMe }) {
     setStartError(null);
     try {
       const draftId = await uploads.getDraftId();
-      const { jobId: id } = await startJob(draftId, { ...options, notes: notesLocked ? '' : notes.trim(), notify: prefsPayload(notify), saveNotifyDefaults: saveNotifyDefault, music });
+      const { jobId: id } = await startJob(draftId, { ...options, notes: notesLocked ? '' : notes.trim(), notify: prefsPayload(notify), saveNotifyDefaults: saveNotifyDefault, music, ...(style.source === 'skill' ? { style } : {}) });
       setJobId(id);
       setNotes('');
       refreshMe();
       scrollTop();
     } catch (err) {
       setStartError(err.message);
-      if (err.status === 402 && err.data?.feature === 'music.upload') {
+      if (err.status === 402 && err.data?.feature === 'skills') {
+        setSkillUpgrade(true);
+        refreshMe();
+      } else if (err.status === 402 && err.data?.feature === 'music.upload') {
         setMusicUpgrade(err.data.requiredPlan || 'pro');
         refreshMe();
       } else if (err.status === 402) {
@@ -181,7 +215,7 @@ export default function StudioPage({ me, refreshMe }) {
   if (jobId && !hasResult) hint = 'I’m making your first edit now. When it’s ready, tell me what to change: pacing, captions, colour, music energy.';
   if (hasResult) hint = revisionsLeft ? 'Your edit is ready. What should I change? Try a suggestion below or describe it in your own words.' : 'You’ve used all 5 revisions for this edit. Start a new edit to keep going.';
 
-  let heading = { eyebrow: 'Studio', title: 'Two uploads. One edit that feels like the reference.' };
+  let heading = { eyebrow: 'Studio', title: style.source === 'skill' ? 'One upload. One edit in your own style.' : 'Two uploads. One edit that feels like the reference.' };
   if (jobId && !hasResult) heading = { eyebrow: 'In progress', title: 'Sit back. The cutting is happening.' };
   if (hasResult) heading = { eyebrow: 'Done', title: 'Compare, download, refine.' };
 
@@ -209,6 +243,10 @@ export default function StudioPage({ me, refreshMe }) {
           {!jobId && !outOfEdits && (
             <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} options={options} onOptionsChange={setOptions} sources={sources}
               notesCard={<NotesCard value={notes} onChange={setNotes} locked={notesLocked} onLocked={() => setUpgradeOpen(true)} />}
+              styleSwitch={<StyleSwitch value={style.source} onChange={pickStyle} locked={skillsState ? !skillsState.canUse : false} requiredPlan={skillsState?.requiredPlan || 'creator'} />}
+              skillMode={style.source === 'skill'}
+              skillChosen={Boolean(style.skillId)}
+              skillCard={<SkillChooser skills={skillsState ? skillsState.skills : null} value={style.skillId} onChange={(id) => setStyle({ source: 'skill', skillId: id })} />}
               musicCard={<MusicPicker value={music} onChange={(v) => { setMusic(v); if (startError) setStartError(null); }} onLocked={setMusicUpgrade} />}
               notifyCard={
                 <NotifyCard
@@ -235,6 +273,7 @@ export default function StudioPage({ me, refreshMe }) {
       </main>
 
       <UpgradeModal open={upgradeOpen} onClose={closeUpgrade} />
+      <UpgradeModal open={skillUpgrade} onClose={closeSkillUpgrade} feature="Style Skills" requiredPlan="creator" demo={Boolean(me?.demoMode)} />
       <UpgradeModal open={Boolean(musicUpgrade)} onClose={closeMusicUpgrade} feature="Your own music" requiredPlan={musicUpgrade || 'pro'} demo={Boolean(me?.demoMode)} />
 
       <ChatDock

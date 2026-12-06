@@ -148,6 +148,8 @@ export function publicJob(job) {
     watermark: Boolean(job.watermark),
     // Background music chosen in the Studio: { source: 'generated' | 'track', name, bpm, duration } or null.
     music: job.music || null,
+    // Style Skill used instead of a reference: { id, name, version, reviewing, review: { score, items } } or null.
+    skill: job.skill ? { id: job.skill.id, name: job.skill.name, version: job.skill.version, reviewing: Boolean(job.skill.reviewing), review: job.skill.review || null } : null,
     // Per-channel notification result (addresses masked), e.g. { email: { status: 'sent', to: 'a***@gmail.com' } }.
     notifications: job.notifications || null,
     // The editing note (plain text) with the Director's checklist and the Critic's review:

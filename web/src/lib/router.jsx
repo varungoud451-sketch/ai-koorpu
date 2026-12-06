@@ -7,6 +7,8 @@ export function navigate(to, { replace = false } = {}) {
   if (to === window.location.pathname + window.location.search + window.location.hash) return;
   window.history[replace ? 'replaceState' : 'pushState']({}, '', to);
   window.dispatchEvent(new Event('koorpu:navigate'));
+  // A new page starts at the top (anchors on the same page are handled by the browser).
+  if (!replace && !to.includes('#')) window.scrollTo(0, 0);
 }
 
 export function useLocation() {

@@ -115,3 +115,18 @@ export function cleanReview(raw, checklist = []) {
     return { id, request, status, reason };
   });
 }
+
+// ---------- Style Skill score (prompts/skill-critic.md → skill_review.json) ----------
+export const SKILL_ASPECTS = ['Pacing', 'Hook', 'Captions', 'B-roll and graphics', 'Colour', 'Sound', 'Brand', 'Ending'];
+const SKILL_STATUSES = ['match', 'partly', 'miss'];
+/** { score (0–100 or null), items: [{ aspect, status, reason }] } with plain, short text only. */
+export function cleanSkillReview(raw) {
+  const plain = (t, max) => String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const items = (Array.isArray(raw?.items) ? raw.items : [])
+    .filter((i) => i && SKILL_ASPECTS.includes(i.aspect) && SKILL_STATUSES.includes(i.status))
+    .slice(0, 8)
+    .map((i) => ({ aspect: i.aspect, status: i.status, reason: plain(i.reason, 200) }));
+  const n = Number(raw?.score);
+  const score = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : null;
+  return { score: items.length ? score : null, items };
+}

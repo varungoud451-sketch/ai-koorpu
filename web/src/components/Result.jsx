@@ -1,6 +1,6 @@
 import { Link } from '../lib/router.jsx';
 import { useEffect, useState } from 'react';
-import { Download, Upload, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck, Music2 } from 'lucide-react';
+import { Download, Upload, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck, Music2, Wand2 } from 'lucide-react';
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
 import { creditsUrl, downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
 import ExportDialog from './ExportDialog.jsx';
@@ -112,6 +112,74 @@ export function QualityReport({ brief }) {
   );
 }
 
+const SKILL_STATUS = {
+  match: { label: 'Matches', Icon: CheckCircle2, cls: 'text-success', chip: 'bg-[#e8f6ef] text-success' },
+  partly: { label: 'Partly', Icon: CircleDashed, cls: 'text-orange-ink', chip: 'bg-orange-tint text-orange-ink' },
+  miss: { label: 'Missed', Icon: CircleSlash, cls: 'text-muted', chip: 'bg-canvas text-muted' },
+};
+
+/** Quality report → "Your Style Skill": which skill was used and the Critic's score against it. */
+export function SkillReport({ skill }) {
+  if (!skill) return null;
+  const review = skill.review;
+  return (
+    <section className="mt-8 rounded-[16px] border border-line px-5 py-5 sm:px-6" aria-labelledby="skill-report-title">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id="skill-report-title" className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+          <ClipboardCheck size={17} strokeWidth={1.75} className="text-blue" aria-hidden="true" /> Quality report · Style Skill
+        </h3>
+        {review?.score != null && (
+          <span className="rounded-full bg-blue-tint px-3 py-1 text-[13px] font-semibold text-blue">Matches your skill: {review.score}/100</span>
+        )}
+      </div>
+      <p className="mt-2 flex items-center gap-2 text-[14px] text-ink">
+        <Wand2 size={15} strokeWidth={1.75} className="text-orange-ink" aria-hidden="true" />
+        Made with your skill <b className="font-semibold">{skill.name}</b> <span className="text-muted">(version {skill.version})</span>
+      </p>
+      {skill.reviewing && (
+        <p className="mt-3 flex items-center gap-2 text-[13px] text-muted" aria-live="polite">
+          <Loader2 size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" /> Scoring the edit against your skill…
+        </p>
+      )}
+      {review && !review.items.length && !skill.reviewing && <p className="mt-3 text-[13px] text-muted">The score could not be worked out this time.</p>}
+      {review?.items.length > 0 && (
+        <ul className="mt-2 divide-y divide-line">
+          {review.items.map((r) => {
+            const st = SKILL_STATUS[r.status];
+            return (
+              <li key={r.aspect} className="flex items-start gap-3 py-3">
+                <st.Icon size={18} strokeWidth={1.75} className={`mt-0.5 shrink-0 ${st.cls}`} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-[14px] font-medium text-ink">{r.aspect}</p>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.chip}`}>{st.label}</span>
+                  </div>
+                  {r.reason && <p className="mt-0.5 text-[13px] leading-snug text-muted [overflow-wrap:anywhere]">{r.reason}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {review && <p className="mt-1 text-[12px] text-faint">Checked on the first version.</p>}
+    </section>
+  );
+}
+
+/** Left side of the result when a Style Skill replaced the reference video. */
+function SkillPanel({ skill }) {
+  return (
+    <figure className="min-w-0">
+      <figcaption className="mb-3"><Label tone="blue">Style Skill</Label></figcaption>
+      <div className="flex aspect-[4/5] max-h-[46vh] min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-[16px] bg-blue-tint/70 px-4 text-center ring-1 ring-blue/25 ring-offset-2 ring-offset-white">
+        <span className="flex size-12 items-center justify-center rounded-[14px] bg-white text-blue shadow-[0_1px_3px_rgba(11,18,32,.08)]"><Wand2 size={22} strokeWidth={1.75} aria-hidden="true" /></span>
+        <p className="text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{skill.name}</p>
+        <p className="text-[13px] text-muted">Your own style, version {skill.version}</p>
+      </div>
+    </figure>
+  );
+}
+
 export default function Result({ job, revising, onRestart, onOpenChat, demo = false }) {
   const latest = job.version;
   const [selected, setSelected] = useState(latest);
@@ -125,7 +193,7 @@ export default function Result({ job, revising, onRestart, onOpenChat, demo = fa
           <SuccessCheck tone="orange" size={40} />
           <div>
             <h2 className="font-display text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">Your edit is ready</h2>
-            <p className="mt-1.5 text-[15px] text-muted">Compare it with the reference, download it, or ask for changes.</p>
+            <p className="mt-1.5 text-[15px] text-muted">{job.skill ? 'Made in your own style. Watch it, export it, or ask for changes.' : 'Compare it with the reference, download it, or ask for changes.'}</p>
             <NotifyStatus notifications={job.notifications} />
             {job.music && (
               <p className="mt-3 flex items-start gap-2 text-[13px] text-muted">
@@ -174,7 +242,7 @@ export default function Result({ job, revising, onRestart, onOpenChat, demo = fa
       )}
 
       <div className="mt-8 grid grid-cols-2 gap-4 sm:gap-8">
-        <Player tone="blue" label="Reference" src={referenceUrl(job.id)} />
+        {job.skill ? <SkillPanel skill={job.skill} /> : <Player tone="blue" label="Reference" src={referenceUrl(job.id)} />}
         <Player
           tone="orange"
           label="Your edit"
@@ -217,6 +285,7 @@ export default function Result({ job, revising, onRestart, onOpenChat, demo = fa
       {exporting && <ExportDialog job={job} demo={demo} onClose={() => setExporting(false)} />}
 
       <QualityReport brief={job.brief} />
+      <SkillReport skill={job.skill} />
 
       {job.assets?.length > 0 && (
         <div className="mt-8 rounded-[14px] bg-canvas px-5 py-4">

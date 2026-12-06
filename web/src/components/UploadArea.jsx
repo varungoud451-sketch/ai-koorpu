@@ -337,12 +337,16 @@ function FootageCard({ uploads }) {
 
 // ---------------- Section ----------------
 
-export default function UploadArea({ uploads, onStart, starting, startError, options, onOptionsChange, sources, notesCard, musicCard, notifyCard }) {
-  const { reference, footage, ready, referenceReady, footageReady } = uploads;
-  const busy = (reference && !referenceReady && reference.status !== 'error') || footage.some((f) => f.status === 'uploading' || f.status === 'queued');
+export default function UploadArea({ uploads, onStart, starting, startError, options, onOptionsChange, sources, notesCard, musicCard, notifyCard, styleSwitch, skillCard, skillMode = false, skillChosen = false }) {
+  const { reference, footage, referenceReady, footageReady } = uploads;
+  // With a Style Skill the reference card is replaced, so only the footage (and a chosen skill) must be ready.
+  const ready = skillMode ? footageReady && skillChosen : uploads.ready;
+  const busy = (!skillMode && reference && !referenceReady && reference.status !== 'error') || footage.some((f) => f.status === 'uploading' || f.status === 'queued');
 
   let helper = 'Add your reference and your raw folder to begin.';
-  if (reference && !footage.length) helper = 'Now add your raw folder.';
+  if (skillMode) {
+    helper = !skillChosen ? 'Choose one of your Style Skills.' : !footage.length ? 'Now add your raw folder.' : busy ? 'Uploading… you can start as soon as everything is up.' : 'Fix or remove the failed uploads to continue.';
+  } else if (reference && !footage.length) helper = 'Now add your raw folder.';
   else if (!reference && footage.length) helper = 'Now add your reference video.';
   else if (busy) helper = 'Uploading… you can start as soon as everything is up.';
   else if (reference && footage.length && !ready) helper = 'Fix or remove the failed uploads to continue.';
@@ -350,8 +354,9 @@ export default function UploadArea({ uploads, onStart, starting, startError, opt
 
   return (
     <div>
+      {styleSwitch && <div className="mb-5 animate-fade-up">{styleSwitch}</div>}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="flex animate-fade-up flex-col [&>*]:flex-1"><ReferenceCard uploads={uploads} /></div>
+        <div className="flex animate-fade-up flex-col [&>*]:flex-1">{skillMode ? skillCard : <ReferenceCard uploads={uploads} />}</div>
         <div className="flex animate-fade-up flex-col [animation-delay:90ms] [&>*]:flex-1"><FootageCard uploads={uploads} /></div>
       </div>
 

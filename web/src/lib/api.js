@@ -100,6 +100,36 @@ export const deleteTrack = (id) => request('DELETE', `/api/music/${id}`);
 export const trackAudioUrl = (id) => `/api/music/${id}/audio`;
 export const generatedAudioUrl = (mood) => `/api/music/generated/${mood}`;
 
+// Style Skills (Creator).
+export const getSkills = () => request('GET', '/api/skills');
+export const renameSkill = (id, name) => request('PATCH', `/api/skills/${id}`, { name });
+export const deleteSkill = (id) => request('DELETE', `/api/skills/${id}`);
+
+/** Trains a new skill (no id) or improves one: { name, brand, notes, jobs[], videos[] }. Returns { promise, abort }. */
+export function sendSkill(id, { name, brand, notes, jobs = [], videos = [] }, onProgress) {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise((resolve, reject) => {
+    const form = new FormData();
+    if (name != null) form.append('name', name);
+    if (brand != null) form.append('brand', JSON.stringify(brand));
+    if (notes != null) form.append('notes', notes);
+    if (jobs.length) form.append('jobs', jobs.join(','));
+    for (const v of videos) form.append('example', v, v.name);
+    xhr.open('POST', id ? `/api/skills/${id}/improve` : '/api/skills');
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(xhr.response);
+      const data = xhr.response || {};
+      reject(Object.assign(new Error(data.error || `Upload failed (${xhr.status}).`), { status: xhr.status, code: data.code, data }));
+    };
+    xhr.onerror = () => reject(new Error('Network error. Check your connection and try again.'));
+    xhr.onabort = () => reject(Object.assign(new Error('Upload cancelled.'), { cancelled: true }));
+    xhr.send(form);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
+
 /** Uploads one track with progress. Errors carry status/code/data (402 names the plan). Returns { promise, abort }. */
 export function uploadTrack(file, { name, rights }, onProgress) {
   const xhr = new XMLHttpRequest();

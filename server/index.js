@@ -15,6 +15,10 @@ import {
   GENERATED, MusicError, listTracks, publicTrack, countTracks, receiveTrack, trackFile, renameTrack, deleteTrack,
   generatedPreview, generatedList, parseMusicChoice, attachMusic, MAX_TRACK_BYTES,
 } from './music.js';
+import {
+  SkillError, listSkills, publicSkill, countSkills, getSkill, receiveSkillForm, pickJobs, trainSkill, renameSkill, deleteSkill,
+  attachSkill, skillDir, cleanBrand, cleanSkillNotes, BRAND_FONTS, MAX_EXAMPLES, MAX_EXAMPLE_BYTES,
+} from './skills.js';
 import { validateExport, exportInfo, startExport, getExport, exportFile, ExportError } from './export.js';
 import { PLANS as PLAN_CONFIG } from '../src/config/plans.js';
 import { setViewAs } from './users.js';
@@ -295,10 +299,24 @@ app.delete('/api/drafts/:id/files/:field{/:index}', withJob, (req, res) => {
 app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   const { job } = req;
   if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
-  if (!job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
+  // Style: the uploaded reference video, or one of the user's Style Skills (Creator; 402 otherwise).
+  const useSkill = req.body?.style?.source === 'skill';
+  if (!useSkill && !job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
   if (!job.files.footage.length) return res.status(400).json({ error: 'Please add at least one raw footage clip.' });
   const notes = notesFor(req, res, req.body?.notes);
   if (notes === null) return;
+  let skill = null;
+  if (useSkill) {
+    const block = blockedFeature(req.user, ['skills']);
+    if (block) return upgradeRequired(res, block, `Style Skills are part of the ${block.requiredPlanLabel} plan. Upload a reference video instead.`);
+    try {
+      skill = attachSkill(job.id, req.user.id, String(req.body.style.skillId || ''));
+    } catch (err) {
+      if (err instanceof SkillError) return res.status(err.status).json({ error: err.message, code: err.code });
+      throw err;
+    }
+  }
+  updateJob(job.id, { skill });
   // Background music: none, generated (every plan) or one of the user's own tracks (Pro and Creator; 402 otherwise).
   let music = null;
   try {
@@ -461,6 +479,84 @@ app.delete('/api/music/:id', async (req, res) => {
   }
 });
 
+// ---------- Style Skills (Creator, at most 2): learned from the user's own videos/edits + brand kit ----------
+const skillFail = (res, err) => {
+  if (err instanceof SkillError) return res.status(err.status).json({ error: err.message, code: err.code });
+  console.error('skill error:', err);
+  res.status(500).json({ error: 'Something went wrong with the Style Skill. Please try again.' });
+};
+function skillsState(user) {
+  const block = blockedFeature(user, ['skills']);
+  return {
+    skills: listSkills(user.id).map(publicSkill),
+    canUse: !block,
+    max: entitlementsFor(user).skills.max,
+    requiredPlan: block?.requiredPlan || null,
+    fonts: BRAND_FONTS,
+    maxExamples: MAX_EXAMPLES,
+    maxExampleBytes: MAX_EXAMPLE_BYTES,
+  };
+}
+const tooBig = (req) => Number(req.headers['content-length'] || 0) > MAX_EXAMPLES * MAX_EXAMPLE_BYTES + 1024 * 1024;
+app.get('/api/skills', (req, res) => res.set('Cache-Control', 'no-store').json(skillsState(req.user)));
+// Train a new skill: plan check (skills), then the limit (Creator keeps 2), then the upload.
+app.post('/api/skills', requireEntitlement('skills'), async (req, res) => {
+  const max = entitlementsFor(req.user).skills.max;
+  if (countSkills(req.user.id) >= max) {
+    req.resume();
+    return res.status(409).json({ error: `You can keep ${max} Style Skills. Delete one to train a new one.`, code: 'skill_limit', max });
+  }
+  if (tooBig(req)) return res.status(413).json({ error: 'The example videos are too large (200 MB each at most).', code: 'too_large' });
+  const id = crypto.randomBytes(6).toString('hex');
+  const dir = skillDir(req.user.id, id);
+  try {
+    const { fields, files } = await receiveSkillForm(req, dir);
+    const jobs = pickJobs(req.user.id, fields.jobs);
+    const skill = trainSkill(req.user, { newId: id, name: fields.name, brand: cleanBrand(fields.brand), notes: cleanSkillNotes(fields.notes), files, jobs });
+    res.status(201).json({ skill: publicSkill(skill), ...skillsState(req.user) });
+  } catch (err) {
+    if (!getSkill(req.user.id, id)) fs.rmSync(dir, { recursive: true, force: true });
+    skillFail(res, err);
+  }
+});
+// Improve: more examples and/or a new brand kit or notes; the current profile is refined.
+app.post('/api/skills/:id/improve', requireEntitlement('skills'), async (req, res) => {
+  const s = getSkill(req.user.id, req.params.id);
+  if (!s) {
+    req.resume();
+    return res.status(404).json({ error: 'Skill not found.' });
+  }
+  if (tooBig(req)) return res.status(413).json({ error: 'The example videos are too large (200 MB each at most).', code: 'too_large' });
+  try {
+    const { fields, files } = await receiveSkillForm(req, skillDir(req.user.id, s.id));
+    const jobs = pickJobs(req.user.id, fields.jobs);
+    const skill = trainSkill(req.user, {
+      skillId: s.id, name: fields.name ?? s.name, files, jobs,
+      brand: fields.brand != null ? cleanBrand(fields.brand) : undefined,
+      notes: fields.notes != null ? cleanSkillNotes(fields.notes) : undefined,
+    });
+    res.json({ skill: publicSkill(skill), ...skillsState(req.user) });
+  } catch (err) {
+    fs.rmSync(path.join(skillDir(req.user.id, s.id), 'incoming'), { recursive: true, force: true });
+    skillFail(res, err);
+  }
+});
+app.patch('/api/skills/:id', (req, res) => {
+  try {
+    res.json({ skill: publicSkill(renameSkill(req.user.id, req.params.id, req.body?.name)) });
+  } catch (err) {
+    skillFail(res, err);
+  }
+});
+app.delete('/api/skills/:id', (req, res) => {
+  try {
+    deleteSkill(req.user.id, req.params.id);
+    res.json(skillsState(req.user));
+  } catch (err) {
+    skillFail(res, err);
+  }
+});
+
 // ---------- demo mode: "View as plan" (Settings) so judges can try every plan without paying ----------
 app.post('/api/demo/view-as', (req, res) => {
   if (!demoMode) return res.status(404).json({ error: 'Not found.' });
@@ -615,6 +711,7 @@ app.get('/api/jobs/:id/result', withJob, (req, res) => {
 
 // The uploaded reference, for side-by-side playback.
 app.get('/api/jobs/:id/reference', withJob, (req, res) => {
+  if (!req.job.files.reference) return res.status(404).json({ error: 'This edit used a Style Skill, not a reference video.' });
   res.sendFile(path.join(jobDir(req.job.id), req.job.files.reference.path));
 });
 

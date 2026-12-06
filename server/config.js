@@ -58,6 +58,15 @@ export const config = {
     : '',
   claudeModel: process.env.CLAUDE_MODEL || '',
   claudeBin: process.env.CLAUDE_BIN || findClaudeBin(),
+  // Tests only: extra arguments before Claude's own (e.g. CLAUDE_BIN=node + ["fake-claude.js"]). JSON array.
+  claudeBinArgs: (() => {
+    try {
+      const a = JSON.parse(process.env.CLAUDE_BIN_ARGS || '[]');
+      return Array.isArray(a) ? a.map(String) : [];
+    } catch {
+      return [];
+    }
+  })(),
   // Claude Code's state (and, locally, its sign-in) lives under DATA_DIR/.claude-home.
   claudeConfigDir: process.env.CLAUDE_HOME || path.join(DATA_DIR, '.claude-home'),
   gitBash: findGitBash(),

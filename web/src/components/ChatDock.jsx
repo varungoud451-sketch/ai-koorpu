@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, MessageCircle, X } from 'lucide-react';
 import { LogoMark } from './Logo.jsx';
 
-const SUGGESTIONS = ['Make the cuts faster', 'Use bigger captions', 'Match the reference music energy'];
+const SUGGESTIONS = ['Make the cuts faster', 'Use bigger captions', 'Make the music more energetic'];
 
 function Status({ canChat, busy, editing }) {
   const [dot, text] = busy

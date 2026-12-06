@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { config, PROMPTS_DIR, ROOT, ffPath } from './config.js';
 import { recordCompletedEdit, getStylePrefs, addStylePrefs } from './users.js';
-import { briefSection, styleMemorySection, cleanChecklist, cleanReview } from './notes.js';
+import { briefSection, styleMemorySection, cleanChecklist, cleanReview, cleanSkillReview } from './notes.js';
 import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog, OUTPUT_LENGTHS } from './jobs.js';
 import { prepareMedia } from './media.js';
 import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, writeCredits, configuredSources } from './assets.js';
@@ -29,6 +29,7 @@ const ALLOWED_TOOLS = [
 // The Critic only reads, looks at frames and writes its review.
 const CRITIC_TOOLS = ['Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(mkdir:*)', 'Bash(ls:*)', 'Read(./**)', 'Edit(./brief_review.json)'];
 const CRITIC_TIMEOUT_MS = 6 * 60 * 1000;
+const SKILL_CRITIC_TOOLS = ['Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(mkdir:*)', 'Bash(ls:*)', 'Read(./**)', 'Edit(./skill_review.json)'];
 const DISALLOWED_TOOLS = ['WebFetch', 'WebSearch', 'Task', 'NotebookEdit'];
 
 // Upper bound of auto-progress inside each stage, so the bar keeps moving without jumping ahead.
@@ -43,11 +44,23 @@ export function enqueue(task) {
 }
 
 // ---------- prompt ----------
+/** {{STYLE_SOURCE}}: a reference video to analyse, or the user's Style Skill (style_profile.json already in the folder). */
+function styleSourceText(job) {
+  if (!job.skill) return 'A reference video (path above). Analyse it in Step A.';
+  return [
+    `The user chose their own Style Skill "${String(job.skill.name).replace(/[`"{}]/g, '')}" instead of a reference video. There is NO reference video.`,
+    '`style_profile.json` is already in this folder: it was learned from their own example videos and brand kit.',
+    'SKIP Step A (do not rewrite `style_profile.json`): Read it and follow it closely. Its brand colours, font, caption case',
+    'and handle always win over your own taste. Then continue with Step B.',
+  ].join('\n');
+}
+
 function buildPrompt(file, job, extra = {}) {
   let text = fs.readFileSync(path.join(PROMPTS_DIR, file), 'utf8');
   const vars = {
     FONT_FILE: ffPath(config.fontFile),
-    REFERENCE: job.files.reference.path,
+    REFERENCE: job.files.reference?.path || '(none: this edit uses the Style Skill in style_profile.json)',
+    STYLE_SOURCE: styleSourceText(job),
     FOOTAGE_LIST: job.files.footage.map((f) => `- ${f.path}`).join('\n'),
     STYLE_MEMORY: styleMemorySection(job.owner ? getStylePrefs(job.owner) : []),
     // Background music the user chose (server/music.js); koorpu-build mixes it even if a custom prompt leaves this out.
@@ -120,9 +133,11 @@ function stageFromTool(name, input = {}) {
 /**
  * Runs claude -p in the job folder. Resolves { ok, result, error }.
  */
-export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet = false, timeoutMs = config.jobTimeoutMs } = {}) {
+export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet = false, timeoutMs = config.jobTimeoutMs, cwd: workDir, log: logFn } = {}) {
   return new Promise((resolve) => {
-    const cwd = jobDir(jobId);
+    // Normally a job folder; Style Skill training passes its own folder and log (it is not a job).
+    const cwd = workDir || jobDir(jobId);
+    const log = logFn || ((line) => addLog(jobId, line));
     const args = [
       '-p',
       '--output-format', 'stream-json',
@@ -134,10 +149,10 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
     if (resume) args.push('--resume', resume); // continue the planning session (keeps its context)
     let sessionId = null;
 
-    addLog(jobId, '▸ Starting Claude Code…');
+    log('▸ Starting Claude Code…');
     let child;
     try {
-      child = spawn(config.claudeBin, args, { cwd, env: childEnv(), windowsHide: true });
+      child = spawn(config.claudeBin, [...config.claudeBinArgs, ...args], { cwd, env: childEnv(), windowsHide: true });
       claudeChildren.set(jobId, child);
     } catch (err) {
       return resolve({ ok: false, error: `Could not start Claude Code: ${err.message}` });
@@ -150,7 +165,7 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
     let settled = false;
 
     const timer = setTimeout(() => {
-      addLog(jobId, `✕ Timed out after ${timeoutMs / 60000} minutes.`);
+      log(`✕ Timed out after ${timeoutMs / 60000} minutes.`);
       finalError = `The edit took longer than ${timeoutMs / 60000} minutes and was stopped.`;
       killTree(child);
     }, timeoutMs);
@@ -161,13 +176,13 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
         for (const block of evt.message?.content || []) {
           if (block.type === 'text' && block.text) {
             if (!quiet) for (const m of block.text.matchAll(/STAGE:\s*([a-z_]+)/gi)) advanceStage(jobId, m[1].toLowerCase());
-            block.text.split('\n').forEach((l) => addLog(jobId, l));
+            block.text.split('\n').forEach((l) => log(l));
           } else if (block.type === 'tool_use') {
-            addLog(jobId, summariseTool(block.name, block.input));
+            log(summariseTool(block.name, block.input));
             if (quiet) continue;
             const s = stageFromTool(block.name, block.input);
             if (s) advanceStage(jobId, s);
-            const job = getJob(jobId);
+            const job = workDir ? null : getJob(jobId);
             if (job) bumpProgress(jobId, STAGE_CEILING[job.stage] ?? 97);
           }
         }
@@ -175,7 +190,7 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
         for (const block of evt.message?.content || []) {
           if (block.type === 'tool_result' && block.is_error) {
             const msg = Array.isArray(block.content) ? block.content.map((c) => c.text || '').join(' ') : String(block.content || '');
-            addLog(jobId, `  ! ${msg.replace(/\s+/g, ' ').slice(0, 300)}`);
+            log(`  ! ${msg.replace(/\s+/g, ' ').slice(0, 300)}`);
           }
         }
       } else if (evt.type === 'result') {
@@ -194,13 +209,13 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
         try {
           handleEvent(JSON.parse(line));
         } catch {
-          addLog(jobId, line);
+          log(line);
         }
       }
     });
     child.stderr.on('data', (chunk) => {
       stderr += chunk.toString('utf8');
-      chunk.toString('utf8').split('\n').forEach((l) => addLog(jobId, l));
+      chunk.toString('utf8').split('\n').forEach((l) => log(l));
     });
 
     const finish = (code, err) => {
@@ -297,6 +312,7 @@ async function completeIfRendered(jobId, res) {
     // A free edit is used up only when an edit actually succeeds.
     if (done?.owner) recordCompletedEdit(done.owner, jobId);
     await reviewBrief(jobId);
+    await reviewSkill(jobId);
     return true;
   }
   const reason = res.error || 'The AI finished without producing output.mp4.';
@@ -359,6 +375,33 @@ async function reviewBrief(jobId) {
   addLog(jobId, `✓ Requests checked: ${n('done')} done, ${n('partly')} partly, ${n('not_possible')} not possible${n('unchecked') ? `, ${n('unchecked')} not checked` : ''}.`);
 }
 
+/** Style Skill score: a short separate run that rates the finished edit against the skill (0–100 + aspects). */
+async function reviewSkill(jobId) {
+  const job = getJob(jobId);
+  if (!job?.skill) return;
+  const file = path.join(jobDir(jobId), 'skill_review.json');
+  fs.rmSync(file, { force: true });
+  updateJob(jobId, { skill: { ...job.skill, reviewing: true, review: null } });
+  addLog(jobId, `▸ Scoring the edit against your Style Skill "${job.skill.name}"…`);
+  try {
+    const prompt = fs.readFileSync(path.join(PROMPTS_DIR, 'skill-critic.md'), 'utf8')
+      .replaceAll('{{SKILL_NAME}}', String(job.skill.name).replace(/[`"{}]/g, ''))
+      .replaceAll('{{OUTPUT_SECONDS}}', String(job.outputSeconds ?? 'unknown'));
+    await runClaude(jobId, prompt, { tools: SKILL_CRITIC_TOOLS, quiet: true, timeoutMs: CRITIC_TIMEOUT_MS });
+  } catch (err) {
+    addLog(jobId, `  ! skill check failed: ${err.message}`);
+  }
+  let raw = null;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    raw = null;
+  }
+  const review = cleanSkillReview(raw);
+  updateJob(jobId, { skill: { ...getJob(jobId).skill, review, reviewing: false }, ...(review.score != null ? { quality: { ...(getJob(jobId).quality || {}), score: review.score } } : {}) });
+  addLog(jobId, review.score != null ? `✓ Style Skill score: ${review.score}/100.` : '  ! The Style Skill score could not be worked out.');
+}
+
 /**
  * Moves an MP4/MOV index (moov) to the front, without re-encoding, so the reference plays at once in the browser
  * even over a slow public link. Skips files that are already streamable; any problem leaves the file as it was.
@@ -418,7 +461,7 @@ export function startEdit(jobId) {
     const controller = new AbortController();
     controllers.set(jobId, controller);
     try {
-      await makeStreamable(dir, job.files.reference.path);
+      if (job.files.reference) await makeStreamable(dir, job.files.reference.path);
       addLog(jobId, '▸ Preparing media (speech-to-text and pause detection)…');
       const start = STAGES_START.preparing;
       const index = await prepareMedia(dir, job, (l) => addLog(jobId, l), {

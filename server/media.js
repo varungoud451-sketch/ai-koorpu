@@ -244,7 +244,8 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
   const engine = await speechEngine();
   const index = { model: engine.model ? path.basename(engine.model) : null, engine: engine.kind, items: [] };
 
-  const items = [{ role: 'reference', path: job.files.reference.path }, ...job.files.footage.map((f) => ({ role: 'footage', path: f.path }))]
+  // Edits that use a Style Skill have no reference video.
+  const items = [...(job.files.reference ? [{ role: 'reference', path: job.files.reference.path }] : []), ...job.files.footage.map((f) => ({ role: 'footage', path: f.path }))]
     .map((it, i) => ({
       ...it,
       id: String(i),

@@ -9,6 +9,9 @@ You are a senior short-form video editor working in the current folder.
 - Learn *patterns* from the reference (how often it cuts, how captions behave, when B-roll appears…)
   and apply them across the WHOLE raw timeline. Match the feel, not the clip.
 
+## Style source
+{{STYLE_SOURCE}}
+
 ## Inputs
 - Reference video (style only): `{{REFERENCE}}`
 - Raw footage (content):
@@ -41,6 +44,7 @@ You are a senior short-form video editor working in the current folder.
 
 ## Step A — Analyse the reference → `style_profile.json`
 `STAGE: analysing_reference`
+Skip this step when the Style source above says a Style Skill is used (Read `style_profile.json` instead).
 1. `ffprobe` it. Extract frames at 2 per second, small: `mkdir -p frames/ref && ffmpeg -v error -i {{REFERENCE}} -vf "fps=2,scale=360:-2" frames/ref/%04d.jpg`
 2. Cuts: `ffmpeg -v error -i {{REFERENCE}} -vf "select='gt(scene,0.25)',metadata=print:file=ref_scenes.txt" -an -f null -` then Read `ref_scenes.txt`.
 3. Audio: `ffmpeg -i {{REFERENCE}} -af ebur128=peak=true -f null -` (loudness and energy over time), and read its transcript

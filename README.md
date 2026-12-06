@@ -167,9 +167,12 @@ The instructions Claude follows are plain files you can replace without touching
 - `prompts/edit.md`: analyse the reference, plan, and render (or stop for asset approval)
 - `prompts/finish.md`: finish the plan with approved assets and render
 - `prompts/revise.md`: chat revisions
+- `prompts/skill.md`: learn a Style Skill from example videos (writes `style_profile.json`)
+- `prompts/skill-critic.md`: score an edit against the Style Skill it used
 
 Placeholders filled in for you: `{{REFERENCE}}`, `{{FOOTAGE_LIST}}`, `{{TRANSCRIPTS}}`, `{{OUTPUT_LENGTH}}`,
-`{{ASSET_MODE}}`; in `finish.md` `{{ASSET_SUMMARY}}`; in `revise.md` `{{MESSAGE}}`, `{{VERSION}}`, `{{HISTORY}}`.
+`{{ASSET_MODE}}`; in `finish.md` `{{ASSET_SUMMARY}}`; in `revise.md` `{{MESSAGE}}`, `{{VERSION}}`, `{{HISTORY}}`; in `edit.md` also
+`{{STYLE_SOURCE}}` (reference video or Style Skill) and `{{MUSIC}}`.
 To show progress in the app, have the prompt print `STAGE: analysing_reference`, `STAGE: reading_footage`,
 `STAGE: planning`, `STAGE: rendering`. Revisions should end with `REPLY: <short message for the user>`.
 
@@ -268,6 +271,8 @@ To send real emails with Gmail (free):
 | `GET /api/music` · `POST /api/music` | My Music library and plan limits · upload one track (`track` file + `rights=true`, mp3/wav/m4a ≤ 20 MB; 402 naming the plan) |
 | `GET /api/music/:id/audio` · `PATCH`/`DELETE /api/music/:id` | Play your own track (only you) · rename · delete |
 | `GET /api/music/generated/:mood` | Preview generated music (`calm`, `upbeat`) |
+| `GET /api/skills` · `POST /api/skills` | Your Style Skills and limits · train one (Creator only, max 2; `name`, `brand`, `notes`, `jobs`, 1–3 `example` videos; 402 naming Creator) |
+| `POST /api/skills/:id/improve` · `PATCH`/`DELETE /api/skills/:id` | Retrain with new examples · rename · delete |
 | `POST /api/demo/view-as` | `{ plan }` (DEMO_MODE only): view the app as Free, Pro or Creator |
 | `POST /api/jobs/:id/chat` | `{ message }` → adjusts the plan, re-renders, returns `{ reply, version }`. Max 5 per job |
 
@@ -285,7 +290,7 @@ server/providers/  wikimedia, openverse, nasa, archive, stock (Pexels/Pixabay/Un
 server/bin/    Network-blocking ffmpeg/ffprobe wrappers and koorpu-build, put first on Claude's PATH
 server/tools/  build.js: plan.json → captions.ass + render
 src/config/     plans.js: the one place plans, prices and export limits are set (server and web use it)
-prompts/       edit.md (Director), finish.md, revise.md, critic.md (checks the notes' requests)
+prompts/       edit.md (Director), finish.md, revise.md, critic.md (checks the notes' requests), skill.md, skill-critic.md
 web/           React + Tailwind frontend (built to web/dist)
 scripts/       make-samples.js, make-test-media.js (25 s reference + 3 min talking clip), e2e-test.js, long-test.js, login.ps1
 models/        Speech model (git-ignored)
@@ -317,4 +322,6 @@ Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.
 2K, 4K, caption files, transparent captions-only, the cache and the 402 answers).
 `node scripts/music-test.js` checks My Music (uploads, limits, privacy, tempo detection) and real renders with music
 (looping, fades, ducking, beats on the cuts).
+`node scripts/skills-test.js` checks Style Skills with a fake Claude: Creator-only 402, the 2-skill limit, training,
+example videos deleted, improve, rename, delete, privacy, and a full edit scored against the skill.
 `node scripts/browser-notify-test.js` checks when the Studio shows a browser notification.

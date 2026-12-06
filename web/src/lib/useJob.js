@@ -11,8 +11,8 @@ export function useJob(jobId) {
   const [connectionError, setConnectionError] = useState(null);
 
   useEffect(() => {
+    setJob(null); // also when the job is cleared ("Start a new edit"), so the old result does not linger
     if (!jobId) return;
-    setJob(null);
     setLogs([]);
     setConnectionError(null);
     let stopped = false;
