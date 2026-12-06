@@ -22,3 +22,5 @@ signups.json.tmp
 showcase/
 payments.json
 payments.json.tmp
+upi-payments.json
+upi-payments.json.tmp

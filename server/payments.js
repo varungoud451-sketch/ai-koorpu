@@ -15,7 +15,11 @@ const FILE = path.join(DATA_DIR, 'payments.json');
 const API = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.RAZORPAY_API_BASE || '') ? process.env.RAZORPAY_API_BASE : 'https://api.razorpay.com/v1';
 
 export const paymentsConfigured = () => Boolean(config.razorpay.keyId && config.razorpay.keySecret);
-export const paymentsMode = () => (!paymentsConfigured() ? 'off' : config.razorpay.keyId.startsWith('rzp_live_') ? 'live' : 'test');
+export const upiConfigured = () => Boolean(config.upi.id);
+/** 'test' | 'live' (Razorpay), 'upi' (direct UPI QR, checked by the owner) or 'off' (Pricing shows a waitlist). */
+export const paymentsMode = () => (paymentsConfigured()
+  ? (config.razorpay.keyId.startsWith('rzp_live_') ? 'live' : 'test')
+  : upiConfigured() ? 'upi' : 'off');
 
 export class PaymentError extends Error {
   constructor(message, status = 400, code) {
@@ -62,7 +66,7 @@ async function razorpay(method, url, body) {
 
 // ---------- rate limit: 10 orders per user per hour ----------
 const hits = new Map();
-function limited(userId) {
+export function limited(userId) {
   const now = Date.now();
   const list = (hits.get(userId) || []).filter((t) => now - t < 3600000);
   list.push(now);
@@ -71,8 +75,8 @@ function limited(userId) {
   return list.length > 10;
 }
 
-function checkBuyer(user, productId) {
-  if (!paymentsConfigured()) throw new PaymentError('Payments are opening soon.', 503, 'payments_off');
+export function checkBuyer(user, productId, enabled = paymentsConfigured()) {
+  if (!enabled) throw new PaymentError('Payments are opening soon.', 503, 'payments_off');
   const product = PRODUCTS[productId];
   if (!product) throw new PaymentError('Please choose a plan.');
   if (!user || user.kind !== 'google') throw new PaymentError('Please sign in with Google to buy, so your purchase stays with your account.', 403, 'google_required');

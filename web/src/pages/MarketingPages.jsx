@@ -7,6 +7,7 @@ import {
 import { Link, navigate } from '../lib/router.jsx';
 import { getPlans, getShowcase, joinWaitlist, signOut } from '../lib/api.js';
 import { buyProduct } from '../lib/payments.js';
+import UpiPayModal from '../components/UpiPayModal.jsx';
 import { COMPARE_COLUMNS, FALLBACK_PRODUCTS, ONE_TIME, RECURRING, compareRows, rupees } from '../data/plans.js';
 
 const CONTACT_EMAIL = 'aikoorpuofficial@gmail.com';
@@ -443,6 +444,7 @@ function usePurchase({ me, refreshMe, payments }) {
   const [buying, setBuying] = useState(null);
   const [notice, setNotice] = useState(null);
   const [waitlist, setWaitlist] = useState(null);
+  const [upi, setUpi] = useState(null);
   const buy = async (productId, planName) => {
     if (buying) return;
     if (payments === 'off') return setWaitlist({ id: productId.startsWith('max') ? 'max' : productId.startsWith('pro') ? 'pro' : 'feel_it', name: planName });
@@ -452,6 +454,7 @@ function usePurchase({ me, refreshMe, payments }) {
       window.location.href = `/signin?next=${encodeURIComponent(`/pricing?buy=${productId}`)}`;
     };
     if (me.user.kind === 'guest') return setNotice({ kind: 'guest', onSwitch: toGoogle });
+    if (payments === 'upi') return setUpi(productId);
     setBuying(productId);
     try {
       const r = await buyProduct(productId);
@@ -469,6 +472,14 @@ function usePurchase({ me, refreshMe, payments }) {
   const modals = (
     <>
       <PurchaseNotice notice={notice} onClose={() => setNotice(null)} />
+      {upi && (
+        <UpiPayModal productId={upi} onClose={() => setUpi(null)}
+          onPaid={(billing) => {
+            setNotice({ kind: 'paid', label: PRODUCT_LABEL[upi] || 'Your plan', billing });
+            setUpi(null);
+            refreshMe?.();
+          }} />
+      )}
       <WaitlistModal plan={waitlist} onClose={() => setWaitlist(null)} defaultEmail={me?.user?.kind === 'google' ? me.user.email : ''} />
     </>
   );
@@ -543,7 +554,7 @@ function RecurringCard({ item, product, period, onBuy, busy }) {
 const PRICING_FAQ = [
   ['Is there a free plan?', 'Yes. Every account gets 3 free edits with up to 5 chat revisions each. Free edits have a small “AI Koorpu” watermark in the corner.'],
   ['What is Feel It?', 'A one-time ₹25 pack of 3 edits without the watermark. It never expires and can be bought once per account.'],
-  ['How do I pay?', 'Click a plan and a secure Razorpay window opens. Scan the UPI QR code with any UPI app (Google Pay, PhonePe, Paytm), or pay by card, netbanking or wallet.'],
+  ['How do I pay?', 'Click a plan and a payment window opens with a UPI QR code for the exact amount. Scan it with any UPI app (Google Pay, PhonePe, Paytm, BHIM). Your edits are added as soon as the payment is confirmed.'],
   ['Will I be charged again automatically?', 'No. Every payment is one-time: no auto-renew and no mandate. Buy again only when you want more.'],
   ['What happens to unused edits?', 'Free and Feel It edits never expire. Pro and Max edits can be used within 30 days (or a year, for yearly plans).'],
   ['Does buying remove the watermark from old edits?', 'Edits you make after buying have no watermark. Edits already made with free credits keep it.'],
@@ -597,7 +608,9 @@ export function PricingSection({ onStart, me, refreshMe, standalone = false, aut
         </div>
         <p className="mt-8 flex items-center justify-center gap-2 text-center text-[13px] text-muted">
           <ShieldCheck size={15} strokeWidth={1.75} className="shrink-0 text-blue" aria-hidden="true" />
-          {plans.payments === 'off' ? 'Payments open soon. Join the waitlist from any paid plan.' : 'Secure payments by Razorpay: UPI QR, UPI apps, cards, netbanking and wallets.'}
+          {plans.payments === 'off' ? 'Payments open soon. Join the waitlist from any paid plan.'
+            : plans.payments === 'upi' ? 'Pay by UPI with Google Pay, PhonePe, Paytm or any UPI app. Edits unlock once we confirm your payment.'
+              : 'Secure payments by Razorpay: UPI QR, UPI apps, cards, netbanking and wallets.'}
         </p>
       </div>
       {modals}

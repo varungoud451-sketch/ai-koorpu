@@ -79,3 +79,10 @@ export const getBilling = () => request('GET', '/api/billing');
 export const createOrder = (product) => request('POST', '/api/payments/order', { product });
 export const verifyPayment = (resp) => request('POST', '/api/payments/verify', resp);
 export const syncPayments = () => request('POST', '/api/payments/sync');
+// Direct UPI payments (QR + UPI transaction ID, approved by the owner).
+export const createUpiOrder = (product) => request('POST', '/api/payments/upi/order', { product });
+export const claimUpiPayment = (orderId, utr) => request('POST', '/api/payments/upi/claim', { orderId, utr });
+export const getPaymentReview = (token) => request('GET', `/api/payment-review/${encodeURIComponent(token)}`);
+export const decidePaymentReview = (token, body) => request('POST', `/api/payment-review/${encodeURIComponent(token)}`, body);
+export const listAdminPayments = () => request('GET', '/api/admin/payments');
+export const decideAdminPayment = (id, body) => request('POST', `/api/admin/payments/${encodeURIComponent(id)}`, body);

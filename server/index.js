@@ -20,6 +20,7 @@ import { publicShowcase, showcaseFile } from './showcase.js';
 import { publicProducts, PLAN_LABELS } from './products.js';
 import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMode, PaymentError } from './payments.js';
 import { listPurchases, quotaFor } from './users.js';
+import { createUpiOrder, claimUpiPayment, listUpiClaims, listAllClaims, reviewByToken, decideByToken, decide, isPaymentsAdmin } from './upi.js';
 
 const app = express();
 app.set('trust proxy', true); // behind the host's HTTPS proxy
@@ -111,6 +112,39 @@ app.post('/api/waitlist', (req, res) => {
 
 // Plans and prices for the Pricing page (public). `payments` is off until Razorpay keys are set.
 app.get('/api/plans', (_req, res) => res.json({ products: publicProducts(), freeEdits: config.freeEdits, payments: paymentsMode() }));
+
+// UPI payment review link from the owner's email (the long random link is the permission; approving needs a POST).
+const reviewFail = (res, err) => {
+  if (err instanceof PaymentError) return res.status(err.status).json({ error: err.message, code: err.code });
+  console.error('[upi]', err);
+  res.status(500).json({ error: 'Something went wrong. Please try again.' });
+};
+const reviewHits = new Map();
+const reviewLimited = (ip) => {
+  const now = Date.now();
+  const list = (reviewHits.get(ip) || []).filter((t) => now - t < 600000);
+  list.push(now);
+  reviewHits.set(ip, list);
+  if (reviewHits.size > 5000) reviewHits.clear();
+  return list.length > 60;
+};
+app.get('/api/payment-review/:token', (req, res) => {
+  if (reviewLimited(req.ip)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json({ payment: reviewByToken(req.params.token) });
+  } catch (err) {
+    reviewFail(res, err);
+  }
+});
+app.post('/api/payment-review/:token', async (req, res) => {
+  if (reviewLimited(req.ip)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  try {
+    res.json({ payment: await decideByToken(req.params.token, req.body || {}) });
+  } catch (err) {
+    reviewFail(res, err);
+  }
+});
 
 // Everything below under /api needs a signed-in user (or the local user when login is off).
 app.use('/api', (req, res, next) => (req.path === '/config' ? next() : requireUser(req, res, next)));
@@ -323,6 +357,8 @@ app.get('/api/jobs/:id/credits', withJob, (req, res) => {
 const billingState = (user) => ({
   payments: paymentsMode(),
   quota: quotaFor(user.id),
+  upiClaims: listUpiClaims(user.id),
+  isAdmin: isPaymentsAdmin(user),
   purchases: listPurchases(user.id).map(({ product, plan, edits, amount, startsAt, expiresAt, id }) => ({
     product, plan, planLabel: PLAN_LABELS[plan] || plan, edits, amount, startsAt, expiresAt, ref: `…${String(id).slice(-6)}`,
   })),
@@ -346,6 +382,32 @@ app.post('/api/payments/verify', (req, res) => {
     res.json({ ok: true, product, ...billingState(req.user) });
   } catch (err) {
     paymentFail(res, err);
+  }
+});
+// Direct UPI: QR for the order, then the buyer's UPI transaction ID; the owner approves (see server/upi.js).
+app.post('/api/payments/upi/order', async (req, res) => {
+  try {
+    res.json(await createUpiOrder(req.user, String(req.body?.product || '')));
+  } catch (err) {
+    paymentFail(res, err);
+  }
+});
+app.post('/api/payments/upi/claim', async (req, res) => {
+  try {
+    const claim = await claimUpiPayment(req.user, req.body || {}, `${req.protocol}://${req.get('host')}`);
+    res.json({ ok: true, claim, ...billingState(req.user) });
+  } catch (err) {
+    paymentFail(res, err);
+  }
+});
+// Owner's list of UPI payments (Google account in ADMIN_EMAILS).
+const adminOnly = (req, res, next) => (isPaymentsAdmin(req.user) ? next() : res.status(404).json({ error: 'Not found.' }));
+app.get('/api/admin/payments', adminOnly, (_req, res) => res.json({ payments: listAllClaims() }));
+app.post('/api/admin/payments/:id', adminOnly, async (req, res) => {
+  try {
+    res.json({ payment: await decide(String(req.params.id), req.body || {}) });
+  } catch (err) {
+    reviewFail(res, err);
   }
 });
 app.post('/api/payments/sync', async (req, res) => {
@@ -454,7 +516,8 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`Sign-in required: ${authEnabled ? 'yes' : 'no (single local user)'} · Google: ${googleConfigured ? `configured (redirect ${config.publicUrl || `http://localhost:${config.port}`}/auth/google/callback)` : 'not configured'} · Demo guests: ${demoMode ? 'on' : 'off'}`);
   console.log(`Notifications: ${notifyStatusLine()}`);
   console.log(`Sign-up list: ${sheetsMode()}`);
-  console.log(`Payments: ${paymentsMode() === 'off' ? 'not set up (Pricing shows a waitlist)' : `Razorpay (${paymentsMode()} mode)`}`);
+  const payMode = paymentsMode();
+  console.log(`Payments: ${payMode === 'off' ? 'not set up (Pricing shows a waitlist)' : payMode === 'upi' ? `UPI QR to ${config.upi.id} (you approve each payment${config.paymentsEmail ? ' from your email' : ' on /admin/payments'})` : `Razorpay (${payMode} mode)`}`);
   if (isProduction && !authEnabled) console.warn('WARNING: production with AUTH_REQUIRED off. The API is disabled until sign-in is turned on.');
   startCleanup();
 });

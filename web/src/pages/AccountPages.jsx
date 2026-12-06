@@ -222,6 +222,18 @@ function PlanCard({ me, guest, user }) {
               </li>
             ))}
           </ul>
+          {billing?.upiClaims?.some((c) => c.status !== 'approved') && (
+            <ul className="mt-4 space-y-2">
+              {billing.upiClaims.filter((c) => c.status !== 'approved').slice(0, 3).map((c) => (
+                <li key={c.id} className={`rounded-[12px] px-4 py-3 text-[13px] ${c.status === 'pending' ? 'bg-orange-tint text-orange-ink' : 'bg-[#f1ede8] text-muted'}`}>
+                  <b>{c.label} · ₹{c.amount}</b> (UPI …{c.utrEnd}): {c.status === 'pending' ? 'waiting for confirmation. Your edits unlock as soon as it’s checked.' : `not confirmed. ${c.reason || ''} Email aikoorpuofficial@gmail.com if money left your account.`}
+                </li>
+              ))}
+            </ul>
+          )}
+          {billing?.isAdmin && (
+            <Link to="/admin/payments" className="mt-4 inline-flex text-[13px] font-semibold text-blue hover:underline">Check UPI payments (owner) →</Link>
+          )}
           {billing?.purchases?.length > 0 && (
             <div className="mt-5">
               <h3 className="text-[13px] font-semibold text-ink">Payments</h3>
@@ -322,7 +334,7 @@ const LEGAL = {
       ['Notes for the editor', 'Notes you write for the editor are used only to make that edit and its revisions. They are stored as plain text with the job and deleted together with its files. General style wishes from them (for example "prefers bigger captions") may be remembered to guide your next edits; you can see and clear them in Settings, and we never save personal details from your notes.'],
       ['Notifications', 'If you ask to be notified, we store the email address (and, only if you agree, the WhatsApp number) you give us and use it only to tell you when your edit is ready or did not finish. Every email has an unsubscribe link, and you can turn notifications off in Settings at any time. Watch links are private, random and expire after 48 hours.'],
       ['Sign-up list', 'When you sign in with Google, or join the waitlist for a paid plan, we add your email address (and, for Google sign-in, your name) to our sign-up list, kept in a private Google Sheet. We use it only to tell you about AI Koorpu, such as when paid plans open. Ask us and we will remove you.'],
-      ['Payments', 'Payments are handled by Razorpay. We never see or store your card, UPI or bank details; we keep only the order and payment IDs, the plan and the amount, to give you your edits.'],
+      ['Payments', 'You pay by UPI straight to AI Koorpu (or through Razorpay when it is turned on). We never see your UPI PIN, card or bank details. We keep the plan, the amount and the 12-digit UPI transaction ID you enter, only to check the payment and give you your edits.'],
       ['Showcase', 'Videos on the Showcase page are added only with permission from the people in them.'],
       ['Processing', 'Your video is analysed by AI on our server to plan the edit. We don’t sell your data or use your videos for advertising.'],
       ['Cookies', 'We use one sign-in cookie to keep you logged in. No tracking or advertising cookies.'],

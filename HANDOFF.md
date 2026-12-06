@@ -126,9 +126,16 @@ all one-time payments (server/products.js). Credits per job in users.json `jobCr
 first, then free (server/users.js). Watermark burned in after render (server/watermark.js, clean_v<N>.mp4 kept).
 Razorpay Standard Checkout (server/payments.js): order → checkout → signature check → edits added; `/api/payments/sync`
 recovers closed windows. **Keys not set yet** → buttons open the waitlist. Test: `scripts/payments-test.js` (fake Razorpay).
+**Live now: direct UPI QR (server/upi.js)**, used while the Razorpay keys are empty. `UPI_ID` in `.env` (owner's PhonePe
+ID). Pay window `web/src/components/UpiPayModal.jsx`: QR for the exact amount + "Open UPI app" on phones → buyer types the
+12-digit UTR → status `pending` → owner gets an email (to `PAYMENTS_EMAIL`, default `SMTP_USER`) with a private link
+`/payment-review/<token>` (stored hashed; approve needs a POST) → approve = `grantPurchase(upi_<UTR>)`, buyer emailed.
+Owner list: `/admin/payments` (Google account in `ADMIN_EMAILS`, default `SMTP_USER`). Claims in `upi-payments.json`
+(git-ignored). A plain UPI QR can't confirm payment itself, so the owner must check the UPI app before approving.
+Test: `scripts/upi-payments-test.js`.
 
 ## NOT started
-Razorpay keys (owner must sign up) · real-money activation (KYC) · Pro auto-renew subscriptions · Showcase videos (need the owner's choice and permission) ·
+Razorpay keys (owner's key page didn't work; UPI QR used instead) · real-money activation (KYC) · Pro auto-renew subscriptions · Showcase videos (need the owner's choice and permission) ·
 Docker image has no faster-whisper (falls back to whisper-cli).
 
 ## Known bugs / caveats

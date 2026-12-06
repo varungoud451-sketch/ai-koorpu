@@ -3,6 +3,7 @@ import Nav, { goToStudio } from './components/Nav.jsx';
 import Hero from './components/Hero.jsx';
 import { HowItWorks, Footer } from './components/Sections.jsx';
 import { AboutPage, CtaBand, Features, HomeFaq, NotFoundPage, PricingPage, PricingSection, ShowcasePage, ShowcasePreview } from './pages/MarketingPages.jsx';
+import { AdminPaymentsPage, PaymentReviewPage } from './pages/PaymentAdminPages.jsx';
 import SignInPage from './pages/SignInPage.jsx';
 import StudioPage from './pages/StudioPage.jsx';
 import { EditsPage, SettingsPage, LegalPage } from './pages/AccountPages.jsx';
@@ -79,6 +80,8 @@ export default function App() {
   else if (path === '/showcase') page = <ShowcasePage onStart={onStart} />;
   else if (path === '/pricing') page = <PricingPage onStart={onStart} me={me} refreshMe={refreshMe} search={search} />;
   else if (path === '/about') page = <AboutPage onStart={onStart} />;
+  else if (/^\/payment-review\/[\w-]{20,64}$/.test(path)) page = <PaymentReviewPage token={path.split('/')[2]} />;
+  else if (path === '/admin/payments') page = <AdminPaymentsPage />;
   else if (path === '/' || path === '') page = <HomePage onStart={onStart} me={me} refreshMe={refreshMe} />;
   else page = <NotFoundPage />;
 

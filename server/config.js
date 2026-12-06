@@ -42,6 +42,15 @@ export const config = {
   razorpay: /^rzp_(test|live)_\w+$/.test((process.env.RAZORPAY_KEY_ID || '').trim()) && (process.env.RAZORPAY_KEY_SECRET || '').trim()
     ? { keyId: process.env.RAZORPAY_KEY_ID.trim(), keySecret: process.env.RAZORPAY_KEY_SECRET.trim() }
     : { keyId: '', keySecret: '' },
+  // Direct UPI payments (free, no payment company): buyers scan a QR for this UPI ID, then enter the UPI transaction
+  // ID (UTR); the owner checks their UPI app and approves. Used when Razorpay keys are not set.
+  upi: /^[\w.-]{2,256}@[a-z][a-z0-9]{1,63}$/i.test((process.env.UPI_ID || '').trim())
+    ? { id: process.env.UPI_ID.trim(), name: (process.env.UPI_NAME || 'AI Koorpu').replace(/[^\w .&-]/g, '').trim().slice(0, 50) || 'AI Koorpu' }
+    : { id: '', name: '' },
+  // Who checks UPI payments: emailed for each one, and can open /admin/payments when signed in with Google.
+  paymentsEmail: (process.env.PAYMENTS_EMAIL || process.env.SMTP_USER || '').trim().toLowerCase(),
+  adminEmails: (process.env.ADMIN_EMAILS || process.env.PAYMENTS_EMAIL || process.env.SMTP_USER || '')
+    .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
   // Google Sheet for the sign-up list (Google sign-ins + Pricing waitlist): a Google Apps Script web app URL.
   sheetsWebhookUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test((process.env.SHEETS_WEBHOOK_URL || '').trim())
     ? process.env.SHEETS_WEBHOOK_URL.trim()
