@@ -146,6 +146,8 @@ export function publicJob(job) {
     canRetry: !version && status === 'error',
     // Free edits carry the "AI Koorpu" watermark (added by the server after rendering).
     watermark: Boolean(job.watermark),
+    // Background music chosen in the Studio: { source: 'generated' | 'track', name, bpm, duration } or null.
+    music: job.music || null,
     // Per-channel notification result (addresses masked), e.g. { email: { status: 'sent', to: 'a***@gmail.com' } }.
     notifications: job.notifications || null,
     // The editing note (plain text) with the Director's checklist and the Critic's review:

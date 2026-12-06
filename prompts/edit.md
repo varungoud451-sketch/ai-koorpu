@@ -22,6 +22,9 @@ You are a senior short-form video editor working in the current folder.
 ## Internet assets
 {{ASSET_MODE}}
 
+## Background music
+{{MUSIC}}
+
 ## The user's notes for this edit
 {{USER_BRIEF}}
 
@@ -123,7 +126,7 @@ hard limits win over the notes). Remembered preferences are soft hints only.
              { "at": 14.0, "duration": 1.8, "source": { "type": "graphic", "template": "stat", "value": 70, "suffix": "%", "label": "of adults get back pain" } } ],
   "graphics": { "background": "#0B1220", "accent": "#FFE14D", "color": "#FFFFFF" },
   "sfx": [ { "at": 6.2, "type": "whoosh" }, { "at": 14.0, "type": "pop" } ],
-  "audio": { "lufs": -14, "music": "none available (no music file); keep speech clean" },
+  "audio": { "lufs": -14, "music": { "volume": 0.18, "start": 0, "fadeIn": 1, "fadeOut": 2, "duck": true, "alignBeats": true } },
   "notes": "how the reference rules were applied"
 }
 ```
@@ -138,7 +141,8 @@ hard limits win over the notes). Remembered preferences are soft hints only.
   Each may override `background`, `accent`, `color`. Set the plan-wide `graphics` theme from the reference's colours
   so every graphic (including server fallbacks) matches the style. Use graphics where the reference uses text/infographic
   B-roll; give list/stat graphics at least 2.5 s so the animation can finish.
-- `sfx.type`: `whoosh`, `pop` or `hit` (generated locally). There is no music library; never reuse the reference's audio.
+- `sfx.type`: `whoosh`, `pop` or `hit` (generated locally). Never reuse the reference's audio. Background music: only the file named under "Background music" above
+  (if none was chosen, set `"audio": { "lufs": -14, "music": "none" }`).
 
 ## Step D — Render → `output.mp4`
 `STAGE: rendering`

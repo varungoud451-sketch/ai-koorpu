@@ -1,6 +1,6 @@
 import { Link } from '../lib/router.jsx';
 import { useEffect, useState } from 'react';
-import { Download, Upload, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck } from 'lucide-react';
+import { Download, Upload, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck, Music2 } from 'lucide-react';
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
 import { creditsUrl, downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
 import ExportDialog from './ExportDialog.jsx';
@@ -127,6 +127,15 @@ export default function Result({ job, revising, onRestart, onOpenChat, demo = fa
             <h2 className="font-display text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">Your edit is ready</h2>
             <p className="mt-1.5 text-[15px] text-muted">Compare it with the reference, download it, or ask for changes.</p>
             <NotifyStatus notifications={job.notifications} />
+            {job.music && (
+              <p className="mt-3 flex items-start gap-2 text-[13px] text-muted">
+                <Music2 size={15} strokeWidth={1.75} className="mt-0.5 shrink-0 text-orange-ink" aria-hidden="true" />
+                <span>
+                  Background music: <b className="font-semibold text-ink">{job.music.name}</b>
+                  {job.music.source === 'track' && ' · apps may mute copyrighted songs, so use music you have the rights to.'}
+                </span>
+              </p>
+            )}
             {job.watermark && (
               <p className="mt-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-canvas px-3 py-2 text-[13px] text-muted">
                 This free edit has a small “AI Koorpu” watermark.

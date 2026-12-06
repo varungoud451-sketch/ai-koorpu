@@ -250,7 +250,7 @@ To send real emails with Gmail (free):
 | `POST /api/drafts` | Step-by-step upload used by the web app: create a draft |
 | `POST /api/drafts/:id/files` | Add `footage` or replace `reference` (one request per file, with progress) |
 | `DELETE /api/drafts/:id/files/reference` · `/footage/:index` · `/footage` | Remove the reference, one clip, or all clips |
-| `POST /api/drafts/:id/start` | `{ outputLength, allowInternet, notes, notify, saveNotifyDefaults }` → start editing (402 if notes are Pro-only). Returns `{ jobId }` |
+| `POST /api/drafts/:id/start` | `{ outputLength, allowInternet, notes, notify, saveNotifyDefaults, music: { source: none|generated|track, mood, trackId } }` → start editing (402 if notes are Pro-only). Returns `{ jobId }` |
 | `GET /api/jobs/:id` | Status (`queued`, `running`, `awaiting_approval`, `done`, `error`), stage, progress, proposed assets, credits |
 | `POST /api/jobs/:id/assets` | `{ approve, selections: { [id]: { candidate: 0-2 } \| { url } \| "skip" } }`: answer the approval card |
 | `GET /api/jobs/:id/thumbs/:name` | Cached candidate thumbnails for the approval card |
@@ -265,6 +265,9 @@ To send real emails with Gmail (free):
 | `GET /api/jobs/:id/export` | What this job can export and what your plan allows |
 | `POST /api/jobs/:id/export` | `{ format: video|srt|vtt|txt|captions_only, resolution, fps, quality, captions }` → `{ export }` (402 naming the plan when not included) |
 | `GET /api/jobs/:id/exports/:exportId` · `/:index` | Export progress, then download its files |
+| `GET /api/music` · `POST /api/music` | My Music library and plan limits · upload one track (`track` file + `rights=true`, mp3/wav/m4a ≤ 20 MB; 402 naming the plan) |
+| `GET /api/music/:id/audio` · `PATCH`/`DELETE /api/music/:id` | Play your own track (only you) · rename · delete |
+| `GET /api/music/generated/:mood` | Preview generated music (`calm`, `upbeat`) |
 | `POST /api/demo/view-as` | `{ plan }` (DEMO_MODE only): view the app as Free, Pro or Creator |
 | `POST /api/jobs/:id/chat` | `{ message }` → adjusts the plan, re-renders, returns `{ reply, version }`. Max 5 per job |
 
@@ -312,4 +315,6 @@ Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.
 `node scripts/site-pages-test.js` checks the public pages, the Showcase API and media, the waitlist and the sign-up list.
 `node scripts/export-test.js` checks the plan rules and real exports for Free, Pro and Creator (720p with watermark, 1080p60,
 2K, 4K, caption files, transparent captions-only, the cache and the 402 answers).
+`node scripts/music-test.js` checks My Music (uploads, limits, privacy, tempo detection) and real renders with music
+(looping, fades, ducking, beats on the cuts).
 `node scripts/browser-notify-test.js` checks when the Studio shows a browser notification.

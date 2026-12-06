@@ -215,15 +215,54 @@ if (sfx.length) {
   lines.push(`[${alast}]aformat=channel_layouts=stereo[aspeech];[aspeech]${labels.join('')}amix=inputs=${labels.length + 1}:duration=first:normalize=0[amix]`);
   alast = 'amix';
 }
-// Background music from plan.audio.music (exports only for now, so they match the delivered edit): looped or trimmed to
-// the edit length, faded in and out, and ducked under speech.
-const musicFile = EXPORT && typeof plan.audio?.music === 'string' && /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(plan.audio.music)
-  && fs.existsSync(path.resolve(cwd, plan.audio.music)) && path.resolve(cwd, plan.audio.music).startsWith(cwd) ? insideJob(plan.audio.music) : null;
+// ---------- background music (the Sound Designer) ----------
+// The music the user chose in the Studio is in music/selection.json (written by the server: generated loop or their own
+// track). plan.audio.music = { volume, start, fadeIn, fadeOut, duck, alignBeats, off } tunes it. It is trimmed or looped
+// to the edit length, faded, ducked under speech, and (when the tempo is known) shifted so beats land on cuts.
+// Older plans may name a file as a string; that is honoured in exports only, as before.
+const clampN = (v, lo, hi, d) => Math.min(hi, Math.max(lo, num(v, d)));
+const musicSel = readJson('music/selection.json', null);
+const pm = plan.audio?.music;
+const tune = pm && typeof pm === 'object' ? pm : {};
+let musicFile = null;
+if (musicSel?.file && !tune.off && fs.existsSync(path.resolve(cwd, musicSel.file))) musicFile = insideJob(musicSel.file);
+else if (EXPORT && typeof pm === 'string' && /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(pm)
+  && fs.existsSync(path.resolve(cwd, pm)) && path.resolve(cwd, pm).startsWith(cwd)) musicFile = insideJob(pm);
+let musicReport = null;
 if (musicFile) {
-  const mi = inputFor(musicFile, ['-stream_loop', '-1']);
-  const vol = Math.min(1, Math.max(0.02, num(plan.audio?.musicVolume, 0.2)));
-  lines.push(`[${mi}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${total},asetpts=PTS-STARTPTS,volume=${vol},afade=t=in:d=${r3(Math.min(1, total / 4))},afade=t=out:st=${r3(Math.max(0, total - 1.5))}:d=${r3(Math.min(1.5, total / 4))}[mus]`);
-  if (plan.audio?.duck !== false) {
+  const fromSel = Boolean(musicSel?.file) && musicFile === insideJob(musicSel.file);
+  const trackLen = fromSel ? num(musicSel.duration, 0) : 0;
+  const vol = clampN(tune.volume ?? plan.audio?.musicVolume, 0.02, 1, fromSel ? 0.18 : 0.2);
+  const fadeIn = Math.min(clampN(tune.fadeIn, 0, 5, 1), total / 4);
+  const fadeOut = Math.min(clampN(tune.fadeOut, 0, 8, fromSel ? 2 : 1.5), total / 4);
+  let start = clampN(tune.start, 0, Math.max(0, trackLen - 1), 0);
+  // Beat alignment: pick the beat phase that the most cut points (shots, B-roll, SFX) fall on, then start the music so
+  // its beat grid has that phase on the output timeline.
+  const bpm = fromSel ? num(musicSel.bpm, 0) : 0;
+  let aligned = null;
+  const cuts = [...timeline.slice(1).map((x) => x.outStart), ...broll.map((b) => num(b.at, -1)), ...sfx.map((s) => num(s.at, -1))]
+    .filter((c) => c > 0.2 && c < total - 0.2);
+  if (bpm >= 40 && bpm <= 240 && tune.alignBeats !== false && cuts.length) {
+    const P = 60 / bpm;
+    const near = (c, phase) => {
+      const d = Math.abs((((c - phase) % P) + P) % P);
+      return Math.min(d, P - d) <= 0.05;
+    };
+    let best = { phase: 0, hits: -1 };
+    for (let phase = 0; phase < P; phase += 0.01) {
+      const hits = cuts.filter((c) => near(c, phase)).length;
+      if (hits > best.hits) best = { phase, hits };
+    }
+    const first = num(musicSel.firstBeat, 0);
+    start = r3(start + ((((first - best.phase - start) % P) + P) % P));
+    if (trackLen && start > trackLen - 1) start = r3(Math.max(0, start - P * Math.ceil((start - (trackLen - 1)) / P)));
+    aligned = { hits: best.hits, cuts: cuts.length };
+  }
+  const loops = !trackLen || musicSel?.loop || start + total > trackLen;
+  const mi = inputFor(musicFile, loops ? ['-stream_loop', '-1'] : []);
+  lines.push(`[${mi}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=${r3(start)}:duration=${total},asetpts=PTS-STARTPTS,volume=${r3(vol)}${fadeIn > 0 ? `,afade=t=in:d=${r3(fadeIn)}` : ''}${fadeOut > 0 ? `,afade=t=out:st=${r3(Math.max(0, total - fadeOut))}:d=${r3(fadeOut)}` : ''}[mus]`);
+  musicReport = { name: fromSel ? musicSel.name : path.basename(musicFile), start: r3(start), volume: r3(vol), loops, duck: (tune.duck ?? plan.audio?.duck) !== false, bpm: bpm || null, aligned };
+  if ((tune.duck ?? plan.audio?.duck) !== false) {
     lines.push(`[${alast}]asplit=2[sp1][sp2];[mus][sp2]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[mduck];[sp1][mduck]amix=inputs=2:duration=first:normalize=0[amus]`);
   } else {
     lines.push(`[${alast}][mus]amix=inputs=2:duration=first:normalize=0[amus]`);
@@ -254,7 +293,7 @@ if (EXPORT) {
   }
   fs.writeFileSync(path.join(cwd, outName('filtergraph')), graph);
   fs.writeFileSync(path.join(cwd, outName('args.json')), JSON.stringify({ total, width: W, height: H, fps: FPS, captions: captionCount, args: exportArgs }, null, 2));
-  console.log(`Export ${TAG}: ${W}x${H} @ ${FPS}fps, ${total}s, captions ${captionCount}${WATERMARK ? ', watermark' : ''}${CAPTIONS_ONLY ? ', captions only' : ''}`);
+  console.log(`Export ${TAG}: ${W}x${H} @ ${FPS}fps, ${total}s, captions ${captionCount}${WATERMARK ? ', watermark' : ''}${CAPTIONS_ONLY ? ', captions only' : ''}${musicReport && !CAPTIONS_ONLY ? `, music ${musicReport.name}` : ''}`);
   process.exit(0);
 }
 
@@ -266,6 +305,10 @@ fs.writeFileSync(path.join(cwd, 'render.cmd.txt'), `ffmpeg ${args.map((a) => (/[
 
 console.log(`Output: ${W}x${H} @ ${FPS}fps, ${segments.length} segments, total ${total}s (${(total / 60).toFixed(1)} min)`);
 console.log(`Captions: ${captionCount} events · B-roll: ${brollUsed.length + broll.filter((b) => b.source?.type !== 'asset').length}${graphicsUsed.length ? ` (graphics: ${graphicsUsed.join(', ')})` : ''} · SFX: ${sfx.length}`);
+if (musicReport) {
+  console.log(`Music: ${musicReport.name} · from ${musicReport.start}s · volume ${musicReport.volume}${musicReport.loops ? ' · looped' : ''}${musicReport.duck ? ' · ducked under speech' : ''}${musicReport.aligned ? ` · ${musicReport.aligned.hits} of ${musicReport.aligned.cuts} cuts on the beat (${musicReport.bpm} BPM)` : ''}`);
+  fs.writeFileSync(path.join(cwd, 'music', 'mix.json'), JSON.stringify(musicReport, null, 2));
+} else if (musicSel?.file) console.log('Music: off (plan.audio.music.off)');
 console.log('Timeline (output seconds):');
 for (const x of timeline.slice(0, 200)) console.log(`  ${x.outStart.toFixed(2)}-${x.outEnd.toFixed(2)}  ${x.clip} ${x.in}-${x.out}${x.seg.note ? `  (${x.seg.note})` : ''}`);
 fs.writeFileSync(path.join(cwd, 'timeline.json'), JSON.stringify({ total, segments: timeline.map(({ seg, ...x }) => x) }, null, 2));

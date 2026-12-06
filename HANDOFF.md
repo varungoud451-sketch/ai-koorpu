@@ -143,7 +143,18 @@ with alpha). Routes `GET/POST /api/jobs/:id/export`, `GET /api/jobs/:id/exports/
 cached (`jobDir/export/`, 8 kept per job), one render at a time, Creator first. UI: `web/src/components/ExportDialog.jsx`
 (Video / SRT / Captions only; locks open UpgradeModal), Pricing table from the config, Settings → View as plan (Demo).
 Dialogs render through a portal (a transformed parent card broke "fixed" on phones). Test: `scripts/export-test.js` (37).
-Next: Part 2 My Music, Part 3 Style Skills (wait for the owner's "next").
+
+## My Music (2026-12-06, Part 2 of 3)
+`server/music.js`: private library per user in `DATA_DIR/music/<sha256(user)>/` (git-ignored), mp3/wav/m4a ≤ 20 MB,
+rights checkbox required (stored as `rightsConfirmedAt`), track limits from the config (Pro 5, Creator 20; 402 with
+`music.upload` / `music.tracks:N`). Analysis: waveform (120 peaks) + tempo/first beat (onset autocorrelation).
+Generated music (every plan): ffmpeg-made 8-bar loops, Calm 92 / Upbeat 118 BPM. Routes `GET/POST /api/music`,
+`GET /api/music/:id/audio` (owner only), `PATCH/DELETE /api/music/:id`, `GET /api/music/generated/:mood`.
+Studio "Background music" card (No music / Generated / My Music) → start body `music` → copied to `job/music/` +
+`selection.json`; `build.js` mixes it in every render and export (trim or loop, fades, sidechain ducking, beat
+alignment; writes `music/mix.json`); `plan.audio.music` = {volume, start, fadeIn, fadeOut, duck, alignBeats, off}.
+Prompts get `{{MUSIC}}` (edit.md, revise.md). Page `/music` (web/src/pages/MusicPage.jsx). Test: `scripts/music-test.js` (57).
+Next: Part 3 Style Skills (wait for the owner's "next").
 
 ## NOT started
 Razorpay keys (owner's key page didn't work; UPI QR used instead) · real-money activation (KYC) · Pro auto-renew subscriptions · Showcase videos (need the owner's choice and permission) ·

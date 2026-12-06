@@ -8,11 +8,12 @@ import SignInPage from './pages/SignInPage.jsx';
 import StudioPage from './pages/StudioPage.jsx';
 import { EditsPage, SettingsPage, LegalPage } from './pages/AccountPages.jsx';
 import WatchPage from './pages/WatchPage.jsx';
+import MusicPage from './pages/MusicPage.jsx';
 import { getMe } from './lib/api.js';
 import { navigate, queryParam, useLocation } from './lib/router.jsx';
 
 // Pages that need a signed-in user (the server enforces this too).
-const PROTECTED = ['/studio', '/edits', '/settings'];
+const PROTECTED = ['/studio', '/edits', '/music', '/settings'];
 
 function HomePage({ onStart, me, refreshMe }) {
   return (
@@ -73,6 +74,7 @@ export default function App() {
   else if (isProtected && !me.canUseStudio) page = <main className="min-h-[calc(100vh-4rem)]" aria-busy="true" />;
   else if (path === '/studio') page = <StudioPage me={me} refreshMe={refreshMe} />;
   else if (path === '/edits') page = <EditsPage />;
+  else if (path === '/music') page = <MusicPage me={me} />;
   else if (path === '/settings') page = <SettingsPage me={me} refreshMe={refreshMe} />;
   else if (/^\/v\/[A-Za-z0-9_-]{10,64}$/.test(path)) page = <WatchPage token={path.slice(3)} />;
   else if (path === '/terms') page = <LegalPage kind="terms" />;

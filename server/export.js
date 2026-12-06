@@ -12,7 +12,7 @@ import { entitlementsFor } from './plans.js';
 import { RESOLUTIONS, FRAME_RATES, QUALITIES, EXPORT_FORMATS, exportSize, estimateSizeMB } from '../src/config/plans.js';
 
 const BUILD = path.join(ROOT, 'server', 'tools', 'build.js');
-const EXPORT_VERSION = 1; // bump when the renderer changes, so old cached exports are not reused
+const EXPORT_VERSION = 2; // bump when the renderer changes, so old cached exports are not reused
 const KEEP_PER_JOB = 8; // finished exports kept per edit (oldest removed first)
 
 export class ExportError extends Error {
@@ -116,10 +116,12 @@ function publicState(jobId, id, st) {
   };
 }
 
-/** The cache key: the same plan, settings and watermark always give the same export. */
+/** The cache key: the same plan, music, settings and watermark always give the same export. */
 function exportId(jobId, settings, watermark) {
   const plan = fs.readFileSync(path.join(jobDir(jobId), 'plan.json'));
-  return crypto.createHash('sha256').update(plan).update(JSON.stringify({ settings, watermark, v: EXPORT_VERSION })).digest('hex').slice(0, 20);
+  const selFile = path.join(jobDir(jobId), 'music', 'selection.json');
+  const music = fs.existsSync(selFile) ? fs.readFileSync(selFile) : '';
+  return crypto.createHash('sha256').update(plan).update(music).update(JSON.stringify({ settings, watermark, v: EXPORT_VERSION })).digest('hex').slice(0, 20);
 }
 
 export function getExport(jobId, id) {

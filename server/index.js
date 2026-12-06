@@ -10,7 +10,11 @@ import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
 import { assignCredit, recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs, getStylePrefs, clearStylePrefs } from './users.js';
-import { featureAccess, PLANS, requireEntitlement, planOf, realPlanOf } from './plans.js';
+import { featureAccess, PLANS, requireEntitlement, planOf, realPlanOf, blockedFeature, upgradeRequired, entitlementsFor } from './plans.js';
+import {
+  GENERATED, MusicError, listTracks, publicTrack, countTracks, receiveTrack, trackFile, renameTrack, deleteTrack,
+  generatedPreview, generatedList, parseMusicChoice, attachMusic, MAX_TRACK_BYTES,
+} from './music.js';
 import { validateExport, exportInfo, startExport, getExport, exportFile, ExportError } from './export.js';
 import { PLANS as PLAN_CONFIG } from '../src/config/plans.js';
 import { setViewAs } from './users.js';
@@ -295,6 +299,18 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   if (!job.files.footage.length) return res.status(400).json({ error: 'Please add at least one raw footage clip.' });
   const notes = notesFor(req, res, req.body?.notes);
   if (notes === null) return;
+  // Background music: none, generated (every plan) or one of the user's own tracks (Pro and Creator; 402 otherwise).
+  let music = null;
+  try {
+    const choice = parseMusicChoice(req.body?.music);
+    const block = blockedFeature(req.user, choice.features);
+    if (block) return upgradeRequired(res, block, `Your own music is part of the ${block.requiredPlanLabel} plan. Choose generated music or no music.`);
+    music = attachMusic(job.id, req.user.id, choice);
+  } catch (err) {
+    if (err instanceof MusicError) return res.status(err.status).json({ error: err.message, code: err.code });
+    throw err;
+  }
+  updateJob(job.id, { music });
   // Notification choices for this edit (validated; the phone number is kept only with WhatsApp consent).
   let notify = null;
   if (req.body?.notify) {
@@ -381,6 +397,68 @@ app.get('/api/jobs/:id/exports/:exportId/:index', withJob, (req, res) => {
   const f = /^[a-f0-9]{20}$/.test(req.params.exportId) ? exportFile(req.job.id, req.params.exportId, req.params.index) : null;
   if (!f) return res.status(404).json({ error: 'Export not found. Please start it again.' });
   res.download(f.file, f.name);
+});
+
+// ---------- My Music: private library of the user's own tracks + generated music ----------
+const musicFail = (res, err) => {
+  if (err instanceof MusicError) return res.status(err.status).json({ error: err.message, code: err.code });
+  console.error('music error:', err);
+  res.status(500).json({ error: 'Something went wrong with the music. Please try again.' });
+};
+async function musicState(user) {
+  const m = entitlementsFor(user).music;
+  const block = blockedFeature(user, ['music.upload']);
+  return {
+    tracks: listTracks(user.id).map(publicTrack),
+    canUpload: !block,
+    maxTracks: m.maxTracks,
+    requiredPlan: block?.requiredPlan || null,
+    maxBytes: MAX_TRACK_BYTES,
+    formats: ['mp3', 'wav', 'm4a'],
+    generated: await generatedList().catch(() => Object.values(GENERATED)),
+  };
+}
+app.get('/api/music', async (req, res) => res.set('Cache-Control', 'no-store').json(await musicState(req.user)));
+// Upload: plan check first (music.upload, then music.tracks:N for the Nth track), then size/type/rights in receiveTrack.
+app.post('/api/music', requireEntitlement((req) => ['music.upload', `music.tracks:${countTracks(req.user.id) + 1}`]), async (req, res) => {
+  const len = Number(req.headers['content-length'] || 0);
+  if (len > MAX_TRACK_BYTES + 64 * 1024) return res.status(413).json({ error: 'This file is larger than 20 MB.', code: 'too_large' });
+  try {
+    const track = await receiveTrack(req, req.user.id);
+    res.json({ track: publicTrack(track), ...(await musicState(req.user)) });
+  } catch (err) {
+    musicFail(res, err);
+  }
+});
+app.get('/api/music/generated/:mood', (req, res) => {
+  try {
+    const file = generatedPreview(req.params.mood);
+    if (!file) return res.status(404).json({ error: 'Not found.' });
+    res.set('Cache-Control', 'private, max-age=86400').sendFile(file);
+  } catch (err) {
+    musicFail(res, err);
+  }
+});
+// The owner's own file only (the library folder is per user; ids are random).
+app.get('/api/music/:id/audio', (req, res) => {
+  const f = trackFile(req.user.id, req.params.id);
+  if (!f) return res.status(404).json({ error: 'Track not found.' });
+  res.set('Cache-Control', 'private, no-store').sendFile(f.file);
+});
+app.patch('/api/music/:id', (req, res) => {
+  try {
+    res.json({ track: publicTrack(renameTrack(req.user.id, req.params.id, req.body?.name)) });
+  } catch (err) {
+    musicFail(res, err);
+  }
+});
+app.delete('/api/music/:id', async (req, res) => {
+  try {
+    deleteTrack(req.user.id, req.params.id);
+    res.json(await musicState(req.user));
+  } catch (err) {
+    musicFail(res, err);
+  }
 });
 
 // ---------- demo mode: "View as plan" (Settings) so judges can try every plan without paying ----------

@@ -10,6 +10,7 @@ import { prepareMedia } from './media.js';
 import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, writeCredits, configuredSources } from './assets.js';
 import { fallbackGraphic } from './graphics.js';
 import { applyWatermark, cleanSource } from './watermark.js';
+import { musicPromptText } from './music.js';
 
 // Only what the edit needs: ffmpeg/ffprobe (network-guarded, see server/bin), the local plan builder,
 // a few harmless shell helpers, and file tools in the job folder. No web tools, no curl.
@@ -49,11 +50,13 @@ function buildPrompt(file, job, extra = {}) {
     REFERENCE: job.files.reference.path,
     FOOTAGE_LIST: job.files.footage.map((f) => `- ${f.path}`).join('\n'),
     STYLE_MEMORY: styleMemorySection(job.owner ? getStylePrefs(job.owner) : []),
+    // Background music the user chose (server/music.js); koorpu-build mixes it even if a custom prompt leaves this out.
+    MUSIC: musicPromptText(job.id),
     ...extra,
   };
   let usedAny = false;
   for (const [k, v] of Object.entries(vars)) {
-    if (text.includes(`{{${k}}}`)) usedAny = true;
+    if (k !== 'MUSIC' && text.includes(`{{${k}}}`)) usedAny = true;
     text = text.replaceAll(`{{${k}}}`, v);
   }
   // A custom prompt without placeholders still gets told where the files are.

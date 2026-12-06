@@ -13,7 +13,7 @@ const NEXT_COOKIE = 'koorpu_next';
 const SESSION_DAYS = 30;
 
 // Pages that need a signed-in user. Visiting one signed out redirects to /signin?next=<page>.
-export const PROTECTED_PAGES = ['/studio', '/edits', '/settings'];
+export const PROTECTED_PAGES = ['/studio', '/edits', '/music', '/settings'];
 
 // ---------- cookies ----------
 

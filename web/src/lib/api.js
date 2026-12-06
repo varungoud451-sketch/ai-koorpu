@@ -92,3 +92,33 @@ export const getExportInfo = (id) => request('GET', `/api/jobs/${id}/export`);
 export const startExport = (id, settings) => request('POST', `/api/jobs/${id}/export`, settings);
 export const getExportStatus = (id, exportId) => request('GET', `/api/jobs/${id}/exports/${exportId}`);
 export const setDemoPlan = (plan) => request('POST', '/api/demo/view-as', { plan });
+
+// My Music (private library) and generated music.
+export const getMusic = () => request('GET', '/api/music');
+export const renameTrack = (id, name) => request('PATCH', `/api/music/${id}`, { name });
+export const deleteTrack = (id) => request('DELETE', `/api/music/${id}`);
+export const trackAudioUrl = (id) => `/api/music/${id}/audio`;
+export const generatedAudioUrl = (mood) => `/api/music/generated/${mood}`;
+
+/** Uploads one track with progress. Errors carry status/code/data (402 names the plan). Returns { promise, abort }. */
+export function uploadTrack(file, { name, rights }, onProgress) {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('rights', rights ? 'true' : 'false');
+    if (name) form.append('name', name);
+    form.append('track', file, file.name);
+    xhr.open('POST', '/api/music');
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(xhr.response);
+      const data = xhr.response || {};
+      reject(Object.assign(new Error(data.error || `Upload failed (${xhr.status}).`), { status: xhr.status, code: data.code, data }));
+    };
+    xhr.onerror = () => reject(new Error('Network error. Check your connection and try again.'));
+    xhr.onabort = () => reject(Object.assign(new Error('Upload cancelled.'), { cancelled: true }));
+    xhr.send(form);
+  });
+  return { promise, abort: () => xhr.abort() };
+}

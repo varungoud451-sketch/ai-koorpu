@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LogOut, Settings, Film, Sparkles, Menu, X } from 'lucide-react';
+import { LogOut, Settings, Film, Sparkles, Menu, X, Music } from 'lucide-react';
 import { Wordmark } from './Logo.jsx';
 import { Link, navigate } from '../lib/router.jsx';
 import { signOut } from '../lib/api.js';
@@ -78,6 +78,7 @@ function AccountMenu({ me }) {
           </div>
           <MenuLink to="/settings" icon={Settings} onDone={() => setOpen(false)}>Settings</MenuLink>
           <MenuLink to="/edits" icon={Film} onDone={() => setOpen(false)}>My edits</MenuLink>
+          <MenuLink to="/music" icon={Music} onDone={() => setOpen(false)}>My Music</MenuLink>
           <MenuLink to="/pricing" icon={Sparkles} onDone={() => setOpen(false)}>Upgrade</MenuLink>
           <div className="my-1 border-t border-line" />
           <button
@@ -174,7 +175,7 @@ export default function Nav({ me, onStart, minimal = false, path = '/' }) {
       {!minimal && menuOpen && (
         <div id="mobile-menu" className="animate-fade-in border-t border-line bg-white lg:hidden">
           <ul className="mx-auto max-w-[1200px] px-3 py-3 sm:px-6">
-            {[...PAGES, ...(signedIn ? [['/studio', 'Studio'], ['/edits', 'My edits']] : [])].map(([to, label]) => (
+            {[...PAGES, ...(signedIn ? [['/studio', 'Studio'], ['/edits', 'My edits'], ['/music', 'My Music']] : [])].map(([to, label]) => (
               <li key={to}>
                 <Link to={to} aria-current={path === to ? 'page' : undefined}
                   className={`block rounded-[12px] px-3 py-3 text-[16px] ${path === to ? 'bg-canvas font-semibold text-ink' : 'text-ink hover:bg-canvas'}`}>

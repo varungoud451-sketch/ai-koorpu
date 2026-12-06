@@ -10,6 +10,10 @@ Work quickly: aim to finish within about 5 minutes.
 - Reference video: `{{REFERENCE}}`. Raw footage:
 {{FOOTAGE_LIST}}
 
+## Background music
+{{MUSIC}}
+Music requests (quieter, louder, start later, no fade, no music) change only `plan.json` → `audio.music`.
+
 ## Earlier requests
 {{HISTORY}}
 

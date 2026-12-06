@@ -10,6 +10,7 @@ import { useJob } from '../lib/useJob.js';
 import NotifyCard, { DEFAULT_PREFS, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import NotesCard from '../components/NotesCard.jsx';
 import UpgradeModal from '../components/UpgradeModal.jsx';
+import MusicPicker, { NO_MUSIC } from '../components/MusicPicker.jsx';
 import BrowserNotifyCard from '../components/BrowserNotifyCard.jsx';
 import { jobNotification, showBrowserNotification } from '../lib/browserNotify.js';
 import { getConfig, getNotifySettings, sendChat, startJob } from '../lib/api.js';
@@ -37,6 +38,9 @@ export default function StudioPage({ me, refreshMe }) {
   const [notifyTouched, setNotifyTouched] = useState(false);
   const [notes, setNotes] = useState('');
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [music, setMusic] = useState(NO_MUSIC);
+  const [musicUpgrade, setMusicUpgrade] = useState(null); // plan id when "My Music" is locked
+  const closeMusicUpgrade = useCallback(() => setMusicUpgrade(null), []);
   const notesLocked = me?.features?.editing_notes?.allowed === false;
   const closeUpgrade = useCallback(() => setUpgradeOpen(false), []);
 
@@ -91,18 +95,25 @@ export default function StudioPage({ me, refreshMe }) {
       setStartError('Please check the Notify me details above.');
       return;
     }
+    if (music.source === 'track' && !music.trackId) {
+      setStartError('Choose a track for the background music, or pick Generated or No music.');
+      return;
+    }
     setStarting(true);
     setStartError(null);
     try {
       const draftId = await uploads.getDraftId();
-      const { jobId: id } = await startJob(draftId, { ...options, notes: notesLocked ? '' : notes.trim(), notify: prefsPayload(notify), saveNotifyDefaults: saveNotifyDefault });
+      const { jobId: id } = await startJob(draftId, { ...options, notes: notesLocked ? '' : notes.trim(), notify: prefsPayload(notify), saveNotifyDefaults: saveNotifyDefault, music });
       setJobId(id);
       setNotes('');
       refreshMe();
       scrollTop();
     } catch (err) {
       setStartError(err.message);
-      if (err.status === 402) {
+      if (err.status === 402 && err.data?.feature === 'music.upload') {
+        setMusicUpgrade(err.data.requiredPlan || 'pro');
+        refreshMe();
+      } else if (err.status === 402) {
         setUpgradeOpen(true);
         refreshMe();
       }
@@ -198,6 +209,7 @@ export default function StudioPage({ me, refreshMe }) {
           {!jobId && !outOfEdits && (
             <UploadArea uploads={uploads} onStart={start} starting={starting} startError={startError} options={options} onOptionsChange={setOptions} sources={sources}
               notesCard={<NotesCard value={notes} onChange={setNotes} locked={notesLocked} onLocked={() => setUpgradeOpen(true)} />}
+              musicCard={<MusicPicker value={music} onChange={(v) => { setMusic(v); if (startError) setStartError(null); }} onLocked={setMusicUpgrade} />}
               notifyCard={
                 <NotifyCard
                   value={notify}
@@ -223,6 +235,7 @@ export default function StudioPage({ me, refreshMe }) {
       </main>
 
       <UpgradeModal open={upgradeOpen} onClose={closeUpgrade} />
+      <UpgradeModal open={Boolean(musicUpgrade)} onClose={closeMusicUpgrade} feature="Your own music" requiredPlan={musicUpgrade || 'pro'} demo={Boolean(me?.demoMode)} />
 
       <ChatDock
         open={chatOpen}

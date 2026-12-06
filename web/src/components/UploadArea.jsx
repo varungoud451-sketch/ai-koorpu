@@ -337,7 +337,7 @@ function FootageCard({ uploads }) {
 
 // ---------------- Section ----------------
 
-export default function UploadArea({ uploads, onStart, starting, startError, options, onOptionsChange, sources, notesCard, notifyCard }) {
+export default function UploadArea({ uploads, onStart, starting, startError, options, onOptionsChange, sources, notesCard, musicCard, notifyCard }) {
   const { reference, footage, ready, referenceReady, footageReady } = uploads;
   const busy = (reference && !referenceReady && reference.status !== 'error') || footage.some((f) => f.status === 'uploading' || f.status === 'queued');
 
@@ -360,6 +360,8 @@ export default function UploadArea({ uploads, onStart, starting, startError, opt
       <div className="mt-6 animate-fade-up [animation-delay:140ms]">
         <EditOptions options={options} onChange={onOptionsChange} sources={sources} />
       </div>
+
+      {musicCard && <div className="mt-6 animate-fade-up [animation-delay:150ms]">{musicCard}</div>}
 
       {notifyCard && <div className="mt-6 animate-fade-up [animation-delay:160ms]">{notifyCard}</div>}
 
