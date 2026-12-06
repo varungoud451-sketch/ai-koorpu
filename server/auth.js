@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { config, authRequired, demoMode, googleConfigured, isProduction } from './config.js';
 import { recordSignup } from './signups.js';
 import { upsertGoogleUser, createGuestUser, getUser, LOCAL_USER, quotaFor } from './users.js';
-import { planOf, featuresFor } from './plans.js';
+import { planOf, realPlanOf, featuresFor, entitlementsFor } from './plans.js';
 import { PLAN_LABELS } from './products.js';
 
 const SESSION_COOKIE = 'koorpu_session';
@@ -149,6 +149,10 @@ export function authRoutes(app) {
       // Name for the account menu: the best active paid plan, "Feel It" while its edits last, else Free.
       planLabel: planLabelFor(req.user),
       features: featuresFor(req.user),
+      // What the plan unlocks (src/config/plans.js), and in demo mode the plan chosen with "View as plan".
+      entitlements: entitlementsFor(req.user),
+      realPlan: realPlanOf(req.user),
+      viewAs: demoMode && req.user?.viewAs ? req.user.viewAs : null,
     });
   });
 

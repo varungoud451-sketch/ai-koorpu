@@ -121,7 +121,7 @@ Sign-up list: Google sign-ins + waitlist → `signups.json`, plus a Google Sheet
 yet; the owner must deploy the Apps Script). Tests: `scripts/site-pages-test.js`, `scripts/browser-notify-test.js`.
 
 ## Plans, watermark, payments (2026-12-05)
-Free = 3 watermarked edits; Feel It ₹25 once (3 clean edits, once per account); Pro/Max ₹499/₹1,499 per 30 days or yearly,
+Free = 3 watermarked edits; Feel It ₹25 once (3 clean edits, once per account); Pro/Creator (was Max) priced later (placeholders),
 all one-time payments (server/products.js). Credits per job in users.json `jobCredit`, purchases in `purchases`; paid
 first, then free (server/users.js). Watermark burned in after render (server/watermark.js, clean_v<N>.mp4 kept).
 Razorpay Standard Checkout (server/payments.js): order → checkout → signature check → edits added; `/api/payments/sync`
@@ -133,6 +133,17 @@ ID). Pay window `web/src/components/UpiPayModal.jsx`: QR for the exact amount + 
 Owner list: `/admin/payments` (Google account in `ADMIN_EMAILS`, default `SMTP_USER`). Claims in `upi-payments.json`
 (git-ignored). A plain UPI QR can't confirm payment itself, so the owner must check the UPI app before approving.
 Test: `scripts/upi-payments-test.js`.
+
+## Plan-based export (2026-12-06, Part 1 of 3)
+One config: `src/config/plans.js` (free / pro / creator: resolutions, fps, quality→CRF, formats, watermark, music and
+skill limits, priority; prices null = "₹ --"). Server: `server/plans.js` `requireEntitlement(feature)` → 402
+`{code:'upgrade_required', requiredPlan, requiredPlanLabel, ...}`; old `max` = Creator. Export: `server/export.js` +
+`build.js --export` (scaled captions, drawtext watermark for Free only, plan.audio.music mix, captions-only = VP9 WebM
+with alpha). Routes `GET/POST /api/jobs/:id/export`, `GET /api/jobs/:id/exports/:exportId[/:index]`; identical exports
+cached (`jobDir/export/`, 8 kept per job), one render at a time, Creator first. UI: `web/src/components/ExportDialog.jsx`
+(Video / SRT / Captions only; locks open UpgradeModal), Pricing table from the config, Settings → View as plan (Demo).
+Dialogs render through a portal (a transformed parent card broke "fixed" on phones). Test: `scripts/export-test.js` (37).
+Next: Part 2 My Music, Part 3 Style Skills (wait for the owner's "next").
 
 ## NOT started
 Razorpay keys (owner's key page didn't work; UPI QR used instead) · real-money activation (KYC) · Pro auto-renew subscriptions · Showcase videos (need the owner's choice and permission) ·

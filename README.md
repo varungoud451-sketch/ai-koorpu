@@ -262,6 +262,10 @@ To send real emails with Gmail (free):
 | `GET /api/watch/:token` · `/video?v=N[&download=1]` | Watch page data and video (no sign-in; token expires after 48 h) |
 | `GET/DELETE /api/settings/style` | Style memory from notes (list / forget all) |
 | `GET/POST /unsubscribe/:token` | Stop notification emails to that address |
+| `GET /api/jobs/:id/export` | What this job can export and what your plan allows |
+| `POST /api/jobs/:id/export` | `{ format: video|srt|vtt|txt|captions_only, resolution, fps, quality, captions }` → `{ export }` (402 naming the plan when not included) |
+| `GET /api/jobs/:id/exports/:exportId` · `/:index` | Export progress, then download its files |
+| `POST /api/demo/view-as` | `{ plan }` (DEMO_MODE only): view the app as Free, Pro or Creator |
 | `POST /api/jobs/:id/chat` | `{ message }` → adjusts the plan, re-renders, returns `{ reply, version }`. Max 5 per job |
 
 Uploads stream straight to disk. One Claude run happens at a time; others wait in a queue (a job waiting for
@@ -277,6 +281,7 @@ server/notify/  Notifications: index.js (sends on finish), providers/email.js (N
 server/providers/  wikimedia, openverse, nasa, archive, stock (Pexels/Pixabay/Unsplash), licence filter
 server/bin/    Network-blocking ffmpeg/ffprobe wrappers and koorpu-build, put first on Claude's PATH
 server/tools/  build.js: plan.json → captions.ass + render
+src/config/     plans.js: the one place plans, prices and export limits are set (server and web use it)
 prompts/       edit.md (Director), finish.md, revise.md, critic.md (checks the notes' requests)
 web/           React + Tailwind frontend (built to web/dist)
 scripts/       make-samples.js, make-test-media.js (25 s reference + 3 min talking clip), e2e-test.js, long-test.js, login.ps1
@@ -305,4 +310,6 @@ Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.
 `node scripts/payments-test.js` checks edit credits, the watermark rule and Razorpay payments against a local fake Razorpay.
 `node scripts/upi-payments-test.js` checks UPI QR orders, UTR claims, the owner's review link and admin page, and emails.
 `node scripts/site-pages-test.js` checks the public pages, the Showcase API and media, the waitlist and the sign-up list.
+`node scripts/export-test.js` checks the plan rules and real exports for Free, Pro and Creator (720p with watermark, 1080p60,
+2K, 4K, caption files, transparent captions-only, the cache and the 402 answers).
 `node scripts/browser-notify-test.js` checks when the Studio shows a browser notification.

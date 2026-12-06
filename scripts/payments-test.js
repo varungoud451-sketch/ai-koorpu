@@ -110,26 +110,35 @@ try {
   check(back.watermark === true && back.bucket === 'free', 'when paid edits run out, free edits (watermarked) are used');
   check(users.assignCredit(alice.id, back.id).bucket === 'free', 'a job keeps its credit when asked again (retries)');
 
+  // ---------- plans without a price ("₹ --" in src/config/plans.js) are not for sale ----------
+  check(await expectError(() => pay.createOrder(bob, 'pro_month'), 'not_for_sale'), 'Pro with a placeholder price cannot be bought yet');
+  check(await expectError(() => pay.createOrder(bob, 'creator_year'), 'not_for_sale'), 'Creator with a placeholder price cannot be bought yet');
+
   // ---------- window closed after paying: sync asks Razorpay ----------
-  const o2 = await pay.createOrder(bob, 'pro_month');
-  check(o2.amount === 49900, 'Pro monthly order is ₹499');
+  const o2 = await pay.createOrder(bob, 'feel_it');
+  check(o2.amount === 2500, 'Feel It order for Bob is ₹25');
   check((await pay.syncOrders(bob)).length === 0, 'sync adds nothing while the order is unpaid');
-  orders.get(o2.orderId).payments.push({ id: 'pay_SYNCED123456', status: 'captured', order_id: o2.orderId, amount: 49900, currency: 'INR' });
-  check((await pay.syncOrders(bob)).join() === 'pro_month', 'sync adds a payment made before the window was closed');
+  orders.get(o2.orderId).payments.push({ id: 'pay_SYNCED123456', status: 'captured', order_id: o2.orderId, amount: 2500, currency: 'INR' });
+  check((await pay.syncOrders(bob)).join() === 'feel_it', 'sync adds a payment made before the window was closed');
   check((await pay.syncOrders(bob)).length === 0, 'sync does not add it twice');
+  check(users.quotaFor(bob.id).limit === 6, 'the synced Feel It adds 3 edits');
+
+  // ---------- a Pro purchase (added directly: Pro has no price yet) ----------
+  users.grantPurchase(bob.id, { paymentId: 'pay_PROTEST12345', orderId: 'order_PROTEST', productId: 'pro_month', amount: 0 });
   q = users.quotaFor(bob.id);
-  check(q.limit === 33 && q.credits[0].plan === 'pro' && q.credits[0].expiresAt > Date.now() + 29 * 86400000, 'Pro adds 30 edits for 30 days', String(q.limit));
+  const proCredit = q.credits.find((c) => c.plan === 'pro');
+  check(q.limit === 36 && proCredit?.expiresAt > Date.now() + 29 * 86400000, 'Pro adds 30 edits for 30 days', String(q.limit));
   check(planOf(users.getUser(bob.id)) === 'pro', 'the plan becomes Pro (unlocks Pro features)');
 
   // ---------- expiry ----------
   const bobUser = users.getUser(bob.id);
-  bobUser.purchases[0].expiresAt = Date.now() - 1000;
+  bobUser.purchases.find((x) => x.plan === 'pro').expiresAt = Date.now() - 1000;
   q = users.quotaFor(bob.id);
-  check(q.limit === 3 && q.watermark === true && planOf(bobUser) === 'free', 'an expired Pro month stops counting');
+  check(q.limit === 6 && planOf(bobUser) === 'free', 'an expired Pro month stops counting');
 
   // ---------- underpaid sync is ignored ----------
   const carol = users.upsertGoogleUser({ sub: 'c1', email: 'carol@example.com', name: 'Carol', picture: '' });
-  const o3 = await pay.createOrder(carol, 'max_month');
+  const o3 = await pay.createOrder(carol, 'feel_it');
   orders.get(o3.orderId).payments.push({ id: 'pay_CHEAP1234567', status: 'captured', order_id: o3.orderId, amount: 100, currency: 'INR' });
   check((await pay.syncOrders(carol)).length === 0, 'a payment for the wrong amount is ignored');
   check(pay.signatureValid(o3.orderId, 'pay_X123456', 'zz') === false, 'malformed signatures are refused');

@@ -86,3 +86,9 @@ export const getPaymentReview = (token) => request('GET', `/api/payment-review/$
 export const decidePaymentReview = (token, body) => request('POST', `/api/payment-review/${encodeURIComponent(token)}`, body);
 export const listAdminPayments = () => request('GET', '/api/admin/payments');
 export const decideAdminPayment = (id, body) => request('POST', `/api/admin/payments/${encodeURIComponent(id)}`, body);
+
+// Exports (dialog on the result screen) and the demo "View as plan" switch.
+export const getExportInfo = (id) => request('GET', `/api/jobs/${id}/export`);
+export const startExport = (id, settings) => request('POST', `/api/jobs/${id}/export`, settings);
+export const getExportStatus = (id, exportId) => request('GET', `/api/jobs/${id}/exports/${exportId}`);
+export const setDemoPlan = (plan) => request('POST', '/api/demo/view-as', { plan });

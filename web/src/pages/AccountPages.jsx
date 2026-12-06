@@ -3,7 +3,7 @@ import { Film, Plus, LogOut, Clock } from 'lucide-react';
 import { Card, Label } from '../components/ui.jsx';
 import { Avatar } from '../components/Nav.jsx';
 import { Link, navigate, queryParam, useLocation } from '../lib/router.jsx';
-import { clearStyleMemory, getBilling, getNotifySettings, getStyleMemory, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
+import { setDemoPlan, clearStyleMemory, getBilling, getNotifySettings, getStyleMemory, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
 import { NotifyFields, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import { JOB_KEY } from './StudioPage.jsx';
 
@@ -252,7 +252,50 @@ function PlanCard({ me, guest, user }) {
   );
 }
 
-export function SettingsPage({ me }) {
+/** Demo mode only: try Free, Pro or Creator without paying (judges). The server applies the chosen plan everywhere. */
+function DemoPlanCard({ me, refreshMe }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const current = me?.viewAs || null;
+  const choose = async (plan) => {
+    setBusy(true);
+    setError('');
+    try {
+      await setDemoPlan(plan);
+      await refreshMe?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const options = [[null, `My plan (${PLAN_NAMES[me?.realPlan] || 'Free'})`], ['free', 'Free'], ['pro', 'Pro'], ['creator', 'Creator']];
+  return (
+    <Card className="border-blue/25 p-6 sm:p-8">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">View as plan</h2>
+        <span className="rounded-full bg-blue px-2 py-0.5 text-[11px] font-bold tracking-[0.04em] text-white uppercase">Demo</span>
+      </div>
+      <p className="mt-2 text-[14px] text-muted">For the demo only: try each plan’s exports and features without paying. Edits left don’t change.</p>
+      <div role="radiogroup" aria-label="View as plan" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {options.map(([id, label]) => {
+          const on = current === id;
+          return (
+            <button key={label} type="button" role="radio" aria-checked={on} disabled={busy} onClick={() => choose(id)}
+              className={`h-11 rounded-[12px] border px-3 text-[14px] font-medium transition-colors disabled:opacity-60 ${on ? 'border-blue bg-blue-tint text-blue' : 'border-line text-ink hover:border-ink/30'}`}>
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-[13px] text-muted">Now using: <b className="text-ink">{PLAN_NAMES[me?.plan] || 'Free'}</b>{current ? ' (demo)' : ''}</p>
+      {error && <p role="alert" className="mt-2 text-[13px] text-[#c2410c]">{error}</p>}
+    </Card>
+  );
+}
+const PLAN_NAMES = { free: 'Free', pro: 'Pro', creator: 'Creator' };
+
+export function SettingsPage({ me, refreshMe }) {
   const user = me?.user;
   const guest = user?.kind === 'guest';
   const { search } = useLocation();
@@ -294,6 +337,7 @@ export function SettingsPage({ me }) {
             )}
           </Card>
           <PlanCard me={me} guest={guest} user={user} />
+          {me?.demoMode && user && <DemoPlanCard me={me} refreshMe={refreshMe} />}
           <StyleMemoryCard />
           {user && (
             <button

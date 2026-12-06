@@ -54,7 +54,7 @@ check(uri.searchParams.get('tn').includes(o.ref) && /^AK[0-9A-F]{8}$/.test(o.ref
 check(o.uri.includes('pn=AI%20Koorpu') && o.uri.includes('pa=owner-2@ybl'), 'the payee name is encoded and the UPI ID keeps its @');
 check(/^[A-Za-z0-9 ]+$/.test(uri.searchParams.get('tn')), 'the payment note has only letters, numbers and spaces', uri.searchParams.get('tn'));
 check(o.qr.startsWith('data:image/svg+xml;base64,') && Buffer.from(o.qr.split(',')[1], 'base64').toString().includes('<svg'), 'a QR code image comes with the order');
-check((await upi.createUpiOrder(bob, 'pro_year')).amount === 4990, 'Pro yearly order is ₹4,990');
+check(await errorCode(() => upi.createUpiOrder(bob, 'pro_year')) === 'not_for_sale', 'Pro with a placeholder price cannot be bought by UPI yet');
 
 // ---------- claiming with the UPI transaction ID ----------
 check(await errorCode(() => upi.claimUpiPayment(alice, { orderId: o.orderId, utr: '12345' })) === 'bad_utr', 'a short transaction ID is refused');
@@ -67,7 +67,7 @@ check(claim.status === 'pending' && claim.utrEnd === '8901', 'a 12-digit ID (spa
 check(users.quotaFor(alice.id).limit === 3, 'still nothing added while waiting');
 check(await errorCode(() => upi.claimUpiPayment(alice, { orderId: o.orderId, utr: '412345678902' })) === 'already_claimed', 'an order can be claimed once');
 check(await errorCode(() => upi.createUpiOrder(alice, 'feel_it')) === 'pending', 'no second Feel It order while one is waiting');
-const bobOrder = await upi.createUpiOrder(bob, 'pro_month');
+const bobOrder = await upi.createUpiOrder(bob, 'feel_it');
 check(await errorCode(() => upi.claimUpiPayment(bob, { orderId: bobOrder.orderId, utr: '412345678901' })) === 'utr_used', 'the same transaction ID cannot be used twice');
 
 // ---------- the owner's email and review link ----------
@@ -96,14 +96,14 @@ check(await errorCode(() => upi.createUpiOrder(alice, 'feel_it')) === 'already_b
 
 // ---------- rejecting (admin page) ----------
 const carol = users.upsertGoogleUser({ sub: 'c1', email: 'carol@example.com', name: 'Carol', picture: '' });
-const co = await upi.createUpiOrder(carol, 'max_month');
+const co = await upi.createUpiOrder(carol, 'feel_it');
 await upi.claimUpiPayment(carol, { orderId: co.orderId, utr: '598765432101' });
 check(upi.listAllClaims()[0]?.id === co.orderId, 'the owner page lists waiting payments first');
 const rejected = await upi.decide(co.orderId, { action: 'reject', reason: 'not_received' });
 await settle();
 check(rejected.status === 'rejected' && users.quotaFor(carol.id).limit === 3, 'rejecting adds nothing');
 check(sent.some((m) => m.to === 'carol@example.com' && m.text.includes('did not arrive')), 'the buyer is told why it was rejected');
-const co2 = await upi.createUpiOrder(carol, 'max_month');
+const co2 = await upi.createUpiOrder(carol, 'feel_it');
 check((await upi.claimUpiPayment(carol, { orderId: co2.orderId, utr: '598765432101' })).status === 'pending', 'a rejected transaction ID can be sent again (after a mix-up)');
 check(upi.isPaymentsAdmin(users.getUser(users.upsertGoogleUser({ sub: 'o1', email: 'Owner@Example.com', name: 'Owner', picture: '' }).id)), 'the owner’s Google account is an admin');
 check(!upi.isPaymentsAdmin(alice) && !upi.isPaymentsAdmin(guest), 'buyers and guests are not admins');

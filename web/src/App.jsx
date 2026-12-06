@@ -73,7 +73,7 @@ export default function App() {
   else if (isProtected && !me.canUseStudio) page = <main className="min-h-[calc(100vh-4rem)]" aria-busy="true" />;
   else if (path === '/studio') page = <StudioPage me={me} refreshMe={refreshMe} />;
   else if (path === '/edits') page = <EditsPage />;
-  else if (path === '/settings') page = <SettingsPage me={me} />;
+  else if (path === '/settings') page = <SettingsPage me={me} refreshMe={refreshMe} />;
   else if (/^\/v\/[A-Za-z0-9_-]{10,64}$/.test(path)) page = <WatchPage token={path.slice(3)} />;
   else if (path === '/terms') page = <LegalPage kind="terms" />;
   else if (path === '/privacy') page = <LegalPage kind="privacy" />;

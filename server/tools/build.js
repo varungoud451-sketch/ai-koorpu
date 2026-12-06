@@ -4,6 +4,9 @@
 //
 //   koorpu-build            write captions.ass, render.filtergraph, render.cmd.txt and print a summary
 //   koorpu-build --render   same, then run ffmpeg and check output.mp4
+//   koorpu-build --export --tag T [--width W --height H --fps F --crf C --preset P --watermark --no-captions --captions-only]
+//                           (server only) writes export/T.{ass,filtergraph,args.json,cues.json} for an export render at
+//                           other settings; the edit's own files (captions.ass, output.mp4, timeline.json) are untouched.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -40,10 +43,28 @@ const insideJob = (p) => {
   return path.relative(cwd, abs).replace(/\\/g, '/');
 };
 
+// ---------- export options (server only) ----------
+const argv = process.argv.slice(2);
+const opt = (name, d) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d;
+};
+const EXPORT = argv.includes('--export');
+const TAG = EXPORT ? String(opt('tag', 'export')).replace(/[^\w-]/g, '') : '';
+const CAPTIONS_ONLY = EXPORT && argv.includes('--captions-only');
+const BURN_CAPTIONS = !(EXPORT && argv.includes('--no-captions'));
+const WATERMARK = EXPORT && argv.includes('--watermark');
+if (EXPORT) fs.mkdirSync(path.join(cwd, 'export'), { recursive: true });
+const outName = (ext) => (EXPORT ? `export/${TAG}.${ext}` : ext === 'ass' ? 'captions.ass' : `render.${ext}`);
+
 const plan = readJson('plan.json');
-const W = num(plan.width ?? plan.style?.width, 1080);
-const H = num(plan.height ?? plan.style?.height, 1920);
-const FPS = num(plan.fps ?? plan.style?.fps, 30);
+const PLAN_W = num(plan.width ?? plan.style?.width, 1080);
+const PLAN_H = num(plan.height ?? plan.style?.height, 1920);
+const W = EXPORT ? num(opt('width'), PLAN_W) : PLAN_W;
+const H = EXPORT ? num(opt('height'), PLAN_H) : PLAN_H;
+const FPS = EXPORT ? num(opt('fps'), num(plan.fps ?? plan.style?.fps, 30)) : num(plan.fps ?? plan.style?.fps, 30);
+// Pixel sizes in the plan (caption size, margins) were chosen for the plan's width: scale them to the export size.
+const PX = W / PLAN_W;
 const segments = Array.isArray(plan.segments) ? plan.segments : die('plan.json needs a "segments" array');
 if (!segments.length) die('plan.json has no segments');
 
@@ -160,12 +181,19 @@ broll.forEach((br, n) => {
 // ---------- captions ----------
 const cap = plan.captions || {};
 let captionCount = 0;
-if (cap.enabled !== false) {
+let cues = [];
+if (cap.enabled !== false || EXPORT) {
   captionCount = writeCaptions();
-  if (captionCount) {
-    lines.push(`[${vlast}]subtitles=filename=captions.ass:fontsdir='${FONTS_DIR}'[vcap]`);
+  if (captionCount && cap.enabled !== false && BURN_CAPTIONS) {
+    lines.push(`[${vlast}]subtitles=filename=${outName('ass')}:fontsdir='${FONTS_DIR}'[vcap]`);
     vlast = 'vcap';
   }
+}
+
+// ---------- watermark (free-plan exports) ----------
+if (WATERMARK) {
+  lines.push(`[${vlast}]drawtext=fontfile='${FONT_FILE}':text='AI Koorpu':fontsize=max(18\\,h/24):fontcolor=white@0.85:borderw=2:bordercolor=black@0.35:shadowcolor=black@0.45:shadowx=2:shadowy=2:x=w-tw-w*0.045:y=h-th-h*0.04[vwm]`);
+  vlast = 'vwm';
 }
 
 // ---------- audio: speech + optional synthetic sfx ----------
@@ -187,9 +215,48 @@ if (sfx.length) {
   lines.push(`[${alast}]aformat=channel_layouts=stereo[aspeech];[aspeech]${labels.join('')}amix=inputs=${labels.length + 1}:duration=first:normalize=0[amix]`);
   alast = 'amix';
 }
+// Background music from plan.audio.music (exports only for now, so they match the delivered edit): looped or trimmed to
+// the edit length, faded in and out, and ducked under speech.
+const musicFile = EXPORT && typeof plan.audio?.music === 'string' && /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(plan.audio.music)
+  && fs.existsSync(path.resolve(cwd, plan.audio.music)) && path.resolve(cwd, plan.audio.music).startsWith(cwd) ? insideJob(plan.audio.music) : null;
+if (musicFile) {
+  const mi = inputFor(musicFile, ['-stream_loop', '-1']);
+  const vol = Math.min(1, Math.max(0.02, num(plan.audio?.musicVolume, 0.2)));
+  lines.push(`[${mi}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${total},asetpts=PTS-STARTPTS,volume=${vol},afade=t=in:d=${r3(Math.min(1, total / 4))},afade=t=out:st=${r3(Math.max(0, total - 1.5))}:d=${r3(Math.min(1.5, total / 4))}[mus]`);
+  if (plan.audio?.duck !== false) {
+    lines.push(`[${alast}]asplit=2[sp1][sp2];[mus][sp2]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[mduck];[sp1][mduck]amix=inputs=2:duration=first:normalize=0[amus]`);
+  } else {
+    lines.push(`[${alast}][mus]amix=inputs=2:duration=first:normalize=0[amus]`);
+  }
+  alast = 'amus';
+}
 const lufs = Math.min(-9, Math.max(-24, num(plan.audio?.lufs, -14)));
 lines.push(`[${alast}]loudnorm=I=${lufs}:TP=-1.5:LRA=11,aresample=48000[aout]`);
 lines.push(`[${vlast}]null[vout]`);
+
+if (EXPORT) {
+  // Export: write the graph and the ffmpeg arguments for the server to run (with progress), then stop.
+  fs.writeFileSync(path.join(cwd, outName('cues.json')), JSON.stringify({ total, cues }, null, 2));
+  let graph = lines.join(';\n');
+  let exportArgs;
+  const crf = String(Math.min(40, Math.max(14, num(opt('crf'), 23))));
+  const preset = /^(ultrafast|superfast|veryfast|faster|fast|medium|slow)$/.test(opt('preset', '')) ? opt('preset') : 'veryfast';
+  if (CAPTIONS_ONLY) {
+    if (!captionCount) die('this edit has no captions to export');
+    // Animated captions on a transparent background (VP9 with alpha), for use in other editors.
+    graph = `color=c=black@0.0:s=${W}x${H}:r=${FPS}:d=${total},format=yuva420p,subtitles=filename=${outName('ass')}:fontsdir='${FONTS_DIR}':alpha=1,format=yuva420p[vout]`;
+    exportArgs = ['-y', '-hide_banner', '-v', 'error', '-/filter_complex', outName('filtergraph'), '-map', '[vout]',
+      '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '34', '-deadline', 'good', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0', '-an', '-t', String(total), outName('webm')];
+  } else {
+    exportArgs = ['-y', '-hide_banner', '-v', 'error', ...inputs.flatMap((i) => i.args), '-/filter_complex', outName('filtergraph'),
+      '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', preset, '-crf', crf, '-pix_fmt', 'yuv420p', '-r', String(FPS),
+      '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-t', String(total), outName('mp4')];
+  }
+  fs.writeFileSync(path.join(cwd, outName('filtergraph')), graph);
+  fs.writeFileSync(path.join(cwd, outName('args.json')), JSON.stringify({ total, width: W, height: H, fps: FPS, captions: captionCount, args: exportArgs }, null, 2));
+  console.log(`Export ${TAG}: ${W}x${H} @ ${FPS}fps, ${total}s, captions ${captionCount}${WATERMARK ? ', watermark' : ''}${CAPTIONS_ONLY ? ', captions only' : ''}`);
+  process.exit(0);
+}
 
 fs.writeFileSync(path.join(cwd, 'render.filtergraph'), lines.join(';\n'));
 const args = ['-y', '-hide_banner', '-v', 'error', '-stats', ...inputs.flatMap((i) => i.args), '-/filter_complex', 'render.filtergraph',
@@ -256,8 +323,8 @@ function writeCaptions() {
   const highlight = color(cap.highlight, '00') || '&H004DE1FF';
   const outline = color(cap.outline, '00') || '&H00000000';
   const align = { top: 8, center: 5, middle: 5 }[cap.position] || 2;
-  const marginV = num(cap.marginV, align === 2 ? Math.round(H * 0.22) : align === 8 ? Math.round(H * 0.12) : 0);
-  const size = num(cap.size, Math.round(W / 15));
+  const marginV = cap.marginV != null ? Math.round(num(cap.marginV, 0) * PX) : align === 2 ? Math.round(H * 0.22) : align === 8 ? Math.round(H * 0.12) : 0;
+  const size = cap.size != null ? Math.max(8, Math.round(num(cap.size, W / 15) * PX)) : Math.round(W / 15);
   const font = String(cap.font || 'Arial Black').replace(/[,\n]/g, '');
   const mode = cap.highlightMode || (keywords.size ? 'keywords' : 'active-word');
   const pop = cap.animation === 'pop' ? '{\\fscx85\\fscy85\\t(0,90,\\fscx100\\fscy100)}' : cap.animation === 'fade' ? '{\\fad(80,60)}' : '';
@@ -275,6 +342,7 @@ function writeCaptions() {
     const start = g[0].s;
     const nextStart = groups[gi + 1]?.[0].s ?? total;
     const end = Math.min(nextStart, g[g.length - 1].e + 0.25);
+    cues.push({ start: r3(start), end: r3(end), text: g.map((x) => String(upper ? x.w.toUpperCase() : x.w)).join(' ') });
     if (mode === 'active-word') {
       // Karaoke-style: the spoken word lights up.
       g.forEach((w, wi) => {
@@ -294,12 +362,12 @@ function writeCaptions() {
     '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Cap,${font},${size},${primary},${highlight},${outline},&H80000000,-1,0,0,0,100,100,0,0,1,${num(cap.outlineWidth, Math.round(size / 12))},${num(cap.shadow, 1)},${align},${Math.round(W * 0.08)},${Math.round(W * 0.08)},${marginV},1`,
+    `Style: Cap,${font},${size},${primary},${highlight},${outline},&H80000000,-1,0,0,0,100,100,0,0,1,${cap.outlineWidth != null ? r3(num(cap.outlineWidth, 0) * PX) : Math.round(size / 12)},${r3(num(cap.shadow, 1) * (EXPORT ? PX : 1))},${align},${Math.round(W * 0.08)},${Math.round(W * 0.08)},${marginV},1`,
     '',
     '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ...events,
   ].join('\n');
-  fs.writeFileSync(path.join(cwd, 'captions.ass'), ass);
+  fs.writeFileSync(path.join(cwd, outName('ass')), ass);
   return events.length;
 }
 

@@ -1,57 +1,60 @@
-// What the Pricing page shows. Prices and edit counts come from the server (GET /api/plans → server/products.js);
-// the numbers here are only used until that answers. Everything is a one-time payment: no auto-renew, no mandate.
+// What the Pricing page shows, built from the plans config (src/config/plans.js). Live amounts also come from the
+// server (GET /api/plans); the fallback here is only used until it answers. Every payment is one-time.
+import { PLANS, ADDONS, PLAN_ORDER, RESOLUTIONS, QUALITIES, comparisonRows, rupeesOrDash, planLabel } from '../../../src/config/plans.js';
+
+const priced = (n) => (typeof n === 'number' && n > 0 ? n : null);
 export const FALLBACK_PRODUCTS = [
-  { id: 'feel_it', plan: 'feel_it', amount: 25, edits: 3, days: null, period: 'once', oncePerAccount: true },
-  { id: 'pro_month', plan: 'pro', amount: 499, edits: 30, days: 30, period: 'month' },
-  { id: 'pro_year', plan: 'pro', amount: 4990, edits: 360, days: 365, period: 'year' },
-  { id: 'max_month', plan: 'max', amount: 1499, edits: 100, days: 30, period: 'month' },
-  { id: 'max_year', plan: 'max', amount: 14990, edits: 1200, days: 365, period: 'year' },
+  { id: 'feel_it', plan: 'feel_it', amount: priced(ADDONS.feel_it.price), edits: ADDONS.feel_it.edits, days: null, period: 'once', oncePerAccount: true, forSale: Boolean(priced(ADDONS.feel_it.price)) },
+  ...['pro', 'creator'].flatMap((id) => [
+    { id: `${id}_month`, plan: id, amount: priced(PLANS[id].price.month), edits: PLANS[id].edits, days: 30, period: 'month', forSale: Boolean(priced(PLANS[id].price.month)) },
+    { id: `${id}_year`, plan: id, amount: priced(PLANS[id].price.year), edits: PLANS[id].edits * 12, days: 365, period: 'year', forSale: Boolean(priced(PLANS[id].price.year)) },
+  ]),
 ];
+
+const resText = (p) => p.export.resolutions.map((r) => RESOLUTIONS[r].label).join(', ');
 
 export const ONE_TIME = [
   {
     id: 'free',
-    name: 'Free',
+    name: PLANS.free.label,
     tagline: 'try it, no card',
-    text: 'Sign in and make your first edits. Free edits carry a small “AI Koorpu” watermark.',
-    chips: (n) => [`${n} edits`, '“AI Koorpu” watermark', 'Up to 5 chat revisions each', 'Captions in Indian languages', 'Email when it’s ready'],
+    text: 'Sign in and make your first edits. Free exports carry a small “AI Koorpu” watermark.',
+    chips: (n) => [`${n} edits`, `${resText(PLANS.free)} at ${PLANS.free.export.fps.join('/')} fps`, '“AI Koorpu” watermark', 'Generated background music', 'Up to 5 chat revisions each'],
     unit: 'forever',
   },
   {
     id: 'feel_it',
-    name: 'Feel It',
+    name: ADDONS.feel_it.label,
     tagline: 'taste everything, once',
-    text: 'The full experience, without the watermark, for less than a cup of chai. Once per account.',
+    text: 'Edits without the watermark, for less than a cup of chai. Once per account.',
     chips: (n) => [`${n} edits`, 'No watermark', 'Up to 5 chat revisions each', 'Never expire', 'Once per account'],
     unit: 'once',
   },
 ];
 
-export const RECURRING = [
-  {
-    id: 'pro',
-    name: 'Pro',
-    tagline: 'For creators who post every week.',
-    popular: true,
-    features: (n, period) => [`${n} edits ${period === 'year' ? 'for the year' : 'for 30 days'}`, 'No watermark', 'Notes for the editor, typed or by voice', 'Up to 5 chat revisions per edit', 'Email and browser alerts'],
-  },
-  {
-    id: 'max',
-    name: 'Max',
-    tagline: 'For clinics, agencies and busy studios.',
-    features: (n, period) => [`${n} edits ${period === 'year' ? 'for the year' : 'for 30 days'}`, 'No watermark', 'Notes for the editor, typed or by voice', 'Up to 5 chat revisions per edit', 'Email and browser alerts'],
-  },
-];
+function featuresOf(id) {
+  const p = PLANS[id];
+  const list = [
+    (n, period) => `${n} edits ${period === 'year' ? 'for the year' : 'for 30 days'}`,
+    () => `Export in ${resText(p)} at ${p.export.fps.join(' or ')} fps`,
+    () => `${p.export.qualities.map((q) => QUALITIES[q].label).join(', ')} quality, no watermark`,
+    () => 'Caption files (SRT, VTT, text) and captions only',
+    () => `Your own music (up to ${p.music.maxTracks} tracks)`,
+  ];
+  if (p.skills.enabled) list.push(() => `Style Skills (up to ${p.skills.max})`);
+  if (p.priority) list.push(() => 'Priority queue');
+  return (n, period) => list.map((f) => f(n, period));
+}
 
-export const COMPARE_COLUMNS = ['Free', 'Feel It', 'Pro', 'Max'];
-export const compareRows = (free, byId) => [
-  { label: 'Edits', values: [String(free), String(byId.feel_it?.edits ?? 3), `${byId.pro_month?.edits ?? 30} / month`, `${byId.max_month?.edits ?? 100} / month`] },
-  { label: 'No watermark', values: [false, true, true, true] },
-  { label: 'Edits valid for', values: ['Forever', 'Forever', '30 days', '30 days'] },
-  { label: 'Chat revisions per edit', values: ['5', '5', '5', '5'] },
-  { label: 'Indian-language captions', values: [true, true, true, true] },
-  { label: 'Notes for the editor', values: ['Free in beta', 'Free in beta', true, true] },
-  { label: 'Email when ready', values: [true, true, true, true] },
-];
+export const RECURRING = ['pro', 'creator'].map((id) => ({
+  id,
+  name: PLANS[id].label,
+  tagline: `${PLANS[id].tagline}.`,
+  popular: Boolean(PLANS[id].popular),
+  features: featuresOf(id),
+}));
 
-export const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+export const COMPARE_COLUMNS = PLAN_ORDER.map(planLabel);
+export const compareRows = () => comparisonRows();
+
+export const rupees = rupeesOrDash;

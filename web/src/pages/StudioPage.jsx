@@ -218,7 +218,7 @@ export default function StudioPage({ me, refreshMe }) {
           {jobId && !job && <div className="rounded-[20px] border border-line bg-white p-10 text-[14px] text-muted" aria-live="polite">Connecting…</div>}
           {working && <BrowserNotifyCard className="mb-5" />}
           {jobId && job && !hasResult && <Progress job={job} logs={logs} onRestart={restart} connectionError={connectionError} />}
-          {hasResult && <Result job={job} revising={revising} onRestart={restart} onOpenChat={() => openChat(true)} />}
+          {hasResult && <Result job={job} revising={revising} onRestart={restart} onOpenChat={() => openChat(true)} demo={Boolean(me?.demoMode)} />}
         </div>
       </main>
 

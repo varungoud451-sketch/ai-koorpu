@@ -79,6 +79,7 @@ export function checkBuyer(user, productId, enabled = paymentsConfigured()) {
   if (!enabled) throw new PaymentError('Payments are opening soon.', 503, 'payments_off');
   const product = PRODUCTS[productId];
   if (!product) throw new PaymentError('Please choose a plan.');
+  if (!product.amount) throw new PaymentError(`${product.label} is not on sale yet. Join the waitlist and we'll tell you when it opens.`, 409, 'not_for_sale');
   if (!user || user.kind !== 'google') throw new PaymentError('Please sign in with Google to buy, so your purchase stays with your account.', 403, 'google_required');
   if (product.oncePerAccount && hasPurchased(user.id, productId)) throw new PaymentError(`${product.label} can be bought once per account. Pro gives you more edits.`, 409, 'already_bought');
   return product;

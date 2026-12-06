@@ -437,17 +437,18 @@ function usePlans() {
   return { ...data, byId };
 }
 
-const PRODUCT_LABEL = { feel_it: 'Feel It', pro_month: 'Pro for 1 month', pro_year: 'Pro for 1 year', max_month: 'Max for 1 month', max_year: 'Max for 1 year' };
+const PRODUCT_LABEL = { feel_it: 'Feel It', pro_month: 'Pro for 1 month', pro_year: 'Pro for 1 year', creator_month: 'Creator for 1 month', creator_year: 'Creator for 1 year' };
 
 /** Buying: sign-in checks, the Razorpay window, and what to show afterwards. */
-function usePurchase({ me, refreshMe, payments }) {
+function usePurchase({ me, refreshMe, payments, byId = {} }) {
   const [buying, setBuying] = useState(null);
   const [notice, setNotice] = useState(null);
   const [waitlist, setWaitlist] = useState(null);
   const [upi, setUpi] = useState(null);
   const buy = async (productId, planName) => {
     if (buying) return;
-    if (payments === 'off') return setWaitlist({ id: productId.startsWith('max') ? 'max' : productId.startsWith('pro') ? 'pro' : 'feel_it', name: planName });
+    // Payments off, or the plan has no price yet ("₹ --" in src/config/plans.js): join the waitlist instead.
+    if (payments === 'off' || byId[productId]?.forSale === false) return setWaitlist({ id: productId.startsWith('creator') ? 'creator' : productId.startsWith('pro') ? 'pro' : 'feel_it', name: planName });
     if (!me?.user) return navigate(`/signin?next=${encodeURIComponent(`/pricing?buy=${productId}`)}`);
     const toGoogle = async () => {
       await signOut().catch(() => {});
@@ -534,7 +535,7 @@ function RecurringCard({ item, product, period, onBuy, busy }) {
         <span className="font-display text-[46px] leading-none font-bold tracking-[-0.04em] text-ink">{rupees(product.amount)}</span>
         <span className="text-[14px] text-muted">/ {period}</span>
       </p>
-      <p className="mt-1.5 text-[13px] text-faint">{period === 'year' ? `${rupees(Math.round(product.amount / 12))} a month, paid once for the year` : 'Paid once for 30 days'}</p>
+      <p className="mt-1.5 text-[13px] text-faint">{!product.forSale ? 'Price coming soon' : period === 'year' ? `${rupees(Math.round(product.amount / 12))} a month, paid once for the year` : 'Paid once for 30 days'}</p>
       <ul className="mt-6 flex-1 space-y-3 border-t border-line pt-6">
         {item.features(product.edits, period).map((f) => (
           <li key={f} className="flex items-start gap-2.5 text-[15px] text-ink">
@@ -544,7 +545,7 @@ function RecurringCard({ item, product, period, onBuy, busy }) {
       </ul>
       <button type="button" onClick={onBuy} disabled={busy}
         className={`${item.popular ? 'btn-primary' : 'btn-blue'} mt-8 inline-flex h-12 items-center justify-center rounded-[14px] text-[15px] font-medium`}>
-        {busy ? 'Opening…' : `Buy 1 ${period} · ${rupees(product.amount)}`}
+        {busy ? 'Opening…' : product.forSale ? `Buy 1 ${period} · ${rupees(product.amount)}` : 'Join the waitlist'}
       </button>
       <p className="mt-2 text-center text-[12px] text-faint">One-time payment · no auto-renew · no mandate</p>
     </div>
@@ -556,14 +557,14 @@ const PRICING_FAQ = [
   ['What is Feel It?', 'A one-time ₹25 pack of 3 edits without the watermark. It never expires and can be bought once per account.'],
   ['How do I pay?', 'Click a plan and a payment window opens with a UPI QR code for the exact amount. Scan it with any UPI app (Google Pay, PhonePe, Paytm, BHIM). Your edits are added as soon as the payment is confirmed.'],
   ['Will I be charged again automatically?', 'No. Every payment is one-time: no auto-renew and no mandate. Buy again only when you want more.'],
-  ['What happens to unused edits?', 'Free and Feel It edits never expire. Pro and Max edits can be used within 30 days (or a year, for yearly plans).'],
+  ['What happens to unused edits?', 'Free and Feel It edits never expire. Pro and Creator edits can be used within 30 days (or a year, for yearly plans).'],
   ['Does buying remove the watermark from old edits?', 'Edits you make after buying have no watermark. Edits already made with free credits keep it.'],
 ];
 
 export function PricingSection({ onStart, me, refreshMe, standalone = false, autoBuy = null }) {
   const plans = usePlans();
   const [yearly, setYearly] = useState(false);
-  const { buy, buying, modals } = usePurchase({ me, refreshMe, payments: plans.payments });
+  const { buy, buying, modals } = usePurchase({ me, refreshMe, payments: plans.payments, byId: plans.byId });
   const period = yearly ? 'year' : 'month';
   const ownsFeelIt = me?.quota?.credits?.some((c) => c.plan === 'feel_it');
 
@@ -654,7 +655,7 @@ export function PricingPage({ onStart, me, refreshMe, search = '' }) {
   const autoBuy = new URLSearchParams(search).get('buy');
   return (
     <main>
-      <PageIntro eyebrow="Pricing" title="Simple plans for every creator." text="Start with 3 free edits. Remove the watermark for ₹25, or pick Pro or Max when you’re posting every week. Every payment is one-time." />
+      <PageIntro eyebrow="Pricing" title="Simple plans for every creator." text="Start with 3 free edits. Remove the watermark for ₹25, or pick Pro or Creator for HD exports, your own music and Style Skills. Every payment is one-time." />
       <PricingSection onStart={onStart} me={me} refreshMe={refreshMe} standalone autoBuy={autoBuy && /^[a-z_]{3,20}$/.test(autoBuy) ? autoBuy : null} />
       <CompareTable />
       <Faq items={PRICING_FAQ} eyebrow="Pricing FAQ" title="About plans and payments." />

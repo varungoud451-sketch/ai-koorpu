@@ -10,7 +10,10 @@ import { configuredSources } from './assets.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
 import { assignCredit, recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs, getStylePrefs, clearStylePrefs } from './users.js';
-import { featureAccess, PLANS } from './plans.js';
+import { featureAccess, PLANS, requireEntitlement, planOf, realPlanOf } from './plans.js';
+import { validateExport, exportInfo, startExport, getExport, exportFile, ExportError } from './export.js';
+import { PLANS as PLAN_CONFIG } from '../src/config/plans.js';
+import { setViewAs } from './users.js';
 import { cleanNote, STYLE_PREFS } from './notes.js';
 import { notifyStatusLine, channelModes } from './notify/index.js';
 import { readWatchToken, unsubscribe, resubscribe } from './notify/store.js';
@@ -346,6 +349,50 @@ app.get('/api/jobs/:id/thumbs/:name', withJob, (req, res) => {
 });
 
 // Credits for the assets used in the edit.
+// ---------- exports: re-render a finished edit at the chosen settings, or export its captions ----------
+// What each plan may export is in src/config/plans.js; requireEntitlement answers 402 (with the plan needed) otherwise.
+const exportFail = (res, err) => {
+  if (err instanceof ExportError) return res.status(err.status).json({ error: err.message, code: err.code });
+  console.error('[export]', err);
+  res.status(500).json({ error: 'The export failed. Please try again.' });
+};
+const parseExport = (req, res, next) => {
+  try {
+    req.exportReq = validateExport(req.body || {});
+    next();
+  } catch (err) {
+    exportFail(res, err);
+  }
+};
+app.get('/api/jobs/:id/export', withJob, (req, res) => res.json({ ...exportInfo(req.job, req.user), plan: planOf(req.user) }));
+app.post('/api/jobs/:id/export', withJob, parseExport, requireEntitlement((req) => req.exportReq.features), (req, res) => {
+  try {
+    res.json(startExport(req.job, req.user, req.exportReq.settings));
+  } catch (err) {
+    exportFail(res, err);
+  }
+});
+app.get('/api/jobs/:id/exports/:exportId', withJob, (req, res) => {
+  const st = getExport(req.job.id, req.params.exportId);
+  if (!st) return res.status(404).json({ error: 'Export not found. Please start it again.' });
+  res.set('Cache-Control', 'no-store').json(st);
+});
+app.get('/api/jobs/:id/exports/:exportId/:index', withJob, (req, res) => {
+  const f = /^[a-f0-9]{20}$/.test(req.params.exportId) ? exportFile(req.job.id, req.params.exportId, req.params.index) : null;
+  if (!f) return res.status(404).json({ error: 'Export not found. Please start it again.' });
+  res.download(f.file, f.name);
+});
+
+// ---------- demo mode: "View as plan" (Settings) so judges can try every plan without paying ----------
+app.post('/api/demo/view-as', (req, res) => {
+  if (!demoMode) return res.status(404).json({ error: 'Not found.' });
+  if (!req.user || req.user.id === 'local') return res.status(400).json({ error: 'Sign in first.' });
+  const plan = req.body?.plan == null || req.body.plan === '' ? null : String(req.body.plan);
+  if (plan && !PLAN_CONFIG[plan]) return res.status(400).json({ error: 'Choose Free, Pro or Creator.' });
+  const viewAs = setViewAs(req.user.id, plan);
+  res.json({ viewAs, plan: planOf({ ...req.user, viewAs }), realPlan: realPlanOf(req.user) });
+});
+
 app.get('/api/jobs/:id/credits', withJob, (req, res) => {
   const file = path.join(jobDir(req.job.id), 'credits.txt');
   if (!fs.existsSync(file)) return res.status(404).json({ error: 'No credits for this edit.' });

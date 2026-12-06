@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { PLANS } from '../src/config/plans.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Everything that must survive restarts (jobs, users, Claude's state) lives under DATA_DIR.
@@ -28,7 +29,7 @@ export const config = {
   jobTtlMs: (Number(process.env.JOB_TTL_HOURS) || 2) * 60 * 60 * 1000,
   maxRevisions: 5,
   // Free edits per signed-in user (counted on the server).
-  freeEdits: Number.isFinite(Number(process.env.FREE_EDITS)) && process.env.FREE_EDITS !== '' ? Number(process.env.FREE_EDITS) : 3,
+  freeEdits: Number.isFinite(Number(process.env.FREE_EDITS)) && process.env.FREE_EDITS !== '' ? Number(process.env.FREE_EDITS) : PLANS.free.edits,
   // Editing notes for paid plans only (server/plans.js). Off by default so everyone can use notes during the hackathon.
   notesPaidOnly: /^(1|true|yes)$/i.test(process.env.NOTES_PAID_ONLY || ''),
   // Google login. When GOOGLE_CLIENT_ID is empty (local use), login is off and everything runs as one local user.

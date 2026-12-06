@@ -50,6 +50,16 @@ export function listUserJobs(userId) {
   return u.jobs.slice().reverse().map((id) => getJob(id)).filter((j) => j && j.status !== 'draft');
 }
 
+/** Demo mode only: the plan a judge chose to try ("View as plan" in Settings), or null to use the real plan. */
+export function setViewAs(userId, plan) {
+  const u = users[userId];
+  if (!u) return null;
+  if (plan) u.viewAs = plan;
+  else delete u.viewAs;
+  save();
+  return u.viewAs || null;
+}
+
 export const getUser = (id) => (id === LOCAL_USER.id ? LOCAL_USER : users[id] || null);
 
 /** Remember that this user started a job (so in-progress edits count toward the limit). */
@@ -140,11 +150,12 @@ export function assignCredit(userId, jobId) {
   return { watermark: id === 'free' ? freeAllowance().watermark : false, bucket: id };
 }
 
-/** The user's plan for features and labels: the best active purchase (max > pro), else free. */
+/** The user's plan for features and labels: the best active purchase (creator > pro), else free. */
 export function activePlan(userId) {
   const u = users[userId];
   const active = (u?.purchases || []).filter((p) => activePurchase(p));
-  if (active.some((p) => p.plan === 'max')) return 'max';
+  // "max" is the old name of Creator.
+  if (active.some((p) => p.plan === 'creator' || p.plan === 'max')) return 'creator';
   if (active.some((p) => p.plan === 'pro')) return 'pro';
   return 'free';
 }

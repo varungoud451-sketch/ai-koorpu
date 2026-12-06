@@ -1,8 +1,9 @@
 import { Link } from '../lib/router.jsx';
 import { useEffect, useState } from 'react';
-import { Download, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck } from 'lucide-react';
+import { Download, Upload, Plus, Loader2, MessageCircle, Mail, CheckCircle2, CircleDashed, CircleSlash, CircleHelp, ClipboardCheck } from 'lucide-react';
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
 import { creditsUrl, downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
+import ExportDialog from './ExportDialog.jsx';
 
 function Player({ tone, label, meta, src, busy, busyText }) {
   return (
@@ -111,9 +112,10 @@ export function QualityReport({ brief }) {
   );
 }
 
-export default function Result({ job, revising, onRestart, onOpenChat }) {
+export default function Result({ job, revising, onRestart, onOpenChat, demo = false }) {
   const latest = job.version;
   const [selected, setSelected] = useState(latest);
+  const [exporting, setExporting] = useState(false);
   useEffect(() => setSelected(latest), [latest]); // jump to a new version when it arrives
 
   return (
@@ -175,13 +177,14 @@ export default function Result({ job, revising, onRestart, onOpenChat }) {
       </div>
 
       <div className="mt-10 flex flex-col gap-3 border-t border-line pt-8 sm:flex-row sm:items-center">
-        <a
-          href={downloadUrl(job.id, selected)}
-          download
+        <button
+          type="button"
+          onClick={() => setExporting(true)}
+          disabled={revising}
           className="btn-primary inline-flex h-14 items-center justify-center gap-2.5 rounded-[14px] px-8 text-[16px] font-medium whitespace-nowrap"
         >
-          <Download size={19} strokeWidth={1.75} aria-hidden="true" /> Download MP4
-        </a>
+          <Upload size={19} strokeWidth={1.75} aria-hidden="true" /> Export
+        </button>
         <Button variant="secondary" size="lg" onClick={onOpenChat}>
           <MessageCircle size={18} strokeWidth={1.75} aria-hidden="true" /> Ask for changes
         </Button>
@@ -194,6 +197,15 @@ export default function Result({ job, revising, onRestart, onOpenChat }) {
           <Plus size={17} strokeWidth={1.75} aria-hidden="true" /> Start a new edit
         </button>
       </div>
+
+      <p className="mt-3 text-[13px] text-muted">
+        Export picks the resolution, frame rate and quality of v{latest}, or caption files. Or{' '}
+        <a href={downloadUrl(job.id, selected)} download className="inline-flex items-center gap-1 font-medium text-blue underline-offset-4 hover:underline">
+          <Download size={13} strokeWidth={2} aria-hidden="true" /> download v{selected} as made
+        </a>
+        .
+      </p>
+      {exporting && <ExportDialog job={job} demo={demo} onClose={() => setExporting(false)} />}
 
       <QualityReport brief={job.brief} />
 
