@@ -111,30 +111,67 @@ def main():
 
     threading.Thread(target=heartbeat, daemon=True).start()
     lang = job.get("language") or "auto"
-    # Greedy, no temperature-fallback re-decoding (up to 6x slower on hard audio). On CPU with the small model, also stop
-    # repetition loops that fill every 30 s window with one token; the large GPU model doesn't need it, and the n-gram
-    # rule breaks Telugu letters (several tokens each), so it stays off there.
-    extra = {} if device == "cuda" else {"repetition_penalty": 1.15, "no_repeat_ngram_size": 3, "hallucination_silence_threshold": 2.0}
+    # Beam search, no temperature fallback (that re-decodes hard windows and was 5x slower). Repetition loops and lost
+    # sentences are caught afterwards by quality() and fixed by one English-mode pass (see run()).
+    base = dict(word_timestamps=True, vad_filter=True, vad_parameters={"min_silence_duration_ms": 500}, beam_size=5,
+                condition_on_previous_text=False, temperature=0.0, compression_ratio_threshold=2.0)
+    if device != "cuda":
+        base.update(beam_size=2, repetition_penalty=1.1, hallucination_silence_threshold=2.0)
+
+    def decode(audio, language):
+        segments, info = model.transcribe(audio, language=language, **base)
+        words, spans = [], []
+        for seg in segments:  # lazy generator: decoding happens here
+            spans.append((seg.start, seg.end))
+            for w in seg.words or []:
+                text = w.word.strip()
+                if text:
+                    words.append({"s": round(w.start, 2), "e": round(w.end, 2), "w": text})
+        return words, spans, info
+
+    def voiced_seconds(audio):
+        try:
+            from faster_whisper.vad import get_speech_timestamps, VadOptions
+            ts = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=500))
+            return sum(t["end"] - t["start"] for t in ts) / 16000.0
+        except Exception:
+            return None
+
+    def quality(words, spans, voiced):
+        """0..1: how much of the speech is covered by text, minus repetition loops."""
+        if not words:
+            return 0.0
+        covered = sum(max(0.0, e - s) for s, e in spans)
+        cov = 1.0 if not voiced else min(1.0, covered / max(voiced, 0.1))
+        toks = [w["w"].lower().strip(".,!?") for w in words]
+        top = max(toks.count(t) for t in set(toks)) / len(toks) if len(toks) >= 8 else 0.0
+        run = best = 1
+        for a, b in zip(toks, toks[1:]):
+            run = run + 1 if a == b else 1
+            best = max(best, run)
+        loop = top > 0.25 or best >= 4
+        return round(cov * (0.3 if loop else 1.0), 3)
 
     def run(item):
         t0 = time.time()
         try:
-            segments, info = model.transcribe(
-                read_wav(item["wav"]), language=None if lang == "auto" else lang, word_timestamps=True, vad_filter=True,
-                vad_parameters={"min_silence_duration_ms": 500}, beam_size=1, condition_on_previous_text=False,
-                temperature=0.0, **extra)
-            words = []
-            last = 0.0
-            for seg in segments:  # lazy generator: decoding happens here
-                for w in seg.words or []:
-                    text = w.word.strip()
-                    if text:
-                        words.append({"s": round(w.start, 2), "e": round(w.end, 2), "w": text})
-                if seg.end - last >= 5:
-                    last = seg.end
-                    emit({"event": "progress", "id": item["id"], "at": round(seg.end, 1), "duration": round(info.duration, 1)})
-            emit({"event": "done", "id": item["id"], "language": info.language, "words": words,
-                  "seconds": round(time.time() - t0, 2)})
+            audio = read_wav(item["wav"])
+            duration = len(audio) / 16000.0
+            voiced = voiced_seconds(audio)
+            words, spans, info = decode(audio, None if lang == "auto" else lang)
+            q = quality(words, spans, voiced)
+            detected, fallback = info.language, None
+            # Mixed Telugu-English (Tenglish) speech often comes out as loops or loses whole sentences in Telugu mode;
+            # English mode then still gives every sentence with good timings (in Latin script). Keep the better one.
+            if q < 0.7 and detected != "en" and (voiced or duration) > 3:
+                emit({"event": "warning", "message": f"{item['id']}: speech text looks incomplete ({int(q * 100)}%), trying again in English mode"})
+                w2, s2, _ = decode(audio, "en")
+                q2 = quality(w2, s2, voiced)
+                if q2 > q + 0.1:
+                    words, q, fallback = w2, q2, "en"
+            emit({"event": "progress", "id": item["id"], "at": round(duration, 1), "duration": round(duration, 1)})
+            emit({"event": "done", "id": item["id"], "language": "en" if fallback else detected, "spokenLanguage": detected,
+                  "fallback": fallback, "quality": q, "words": words, "seconds": round(time.time() - t0, 2)})
         except Exception as err:
             emit({"event": "error", "id": item["id"], "message": str(err)[:300]})
 

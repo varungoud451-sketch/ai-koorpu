@@ -7,6 +7,7 @@ import { recordCompletedEdit, getStylePrefs, addStylePrefs } from './users.js';
 import { briefSection, styleMemorySection, cleanChecklist, cleanReview, cleanSkillReview } from './notes.js';
 import { jobDir, getJob, updateJob, advanceStage, bumpProgress, addLog, OUTPUT_LENGTHS } from './jobs.js';
 import { prepareMedia } from './media.js';
+import { scanReference } from './refscan.js';
 import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, writeCredits, configuredSources } from './assets.js';
 import { fallbackGraphic } from './graphics.js';
 import { applyWatermark, cleanSource } from './watermark.js';
@@ -462,7 +463,14 @@ export function startEdit(jobId) {
     controllers.set(jobId, controller);
     try {
       if (job.files.reference) await makeStreamable(dir, job.files.reference.path);
-      addLog(jobId, '▸ Preparing media (speech-to-text and pause detection)…');
+      addLog(jobId, '▸ Preparing media (speech-to-text, pause detection, frame-by-frame reference scan)…');
+      // The reference scan runs next to the speech-to-text; the editor reads its shot list and contact sheets in Step A.
+      const scan = job.files.reference
+        ? scanReference(dir, job.files.reference.path, (l) => addLog(jobId, l), { signal: controller.signal }).catch((err) => {
+          if (!controller.signal.aborted) addLog(jobId, `  ! reference scan skipped: ${err.message}`);
+          return null;
+        })
+        : Promise.resolve(null);
       const start = STAGES_START.preparing;
       const index = await prepareMedia(dir, job, (l) => addLog(jobId, l), {
         signal: controller.signal,
@@ -473,6 +481,8 @@ export function startEdit(jobId) {
         addLog(jobId, `  ! media prep skipped: ${err.message}`);
         return null;
       });
+      await scan;
+      if (controller.signal.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
       updateJob(jobId, { prep: null });
       advanceStage(jobId, 'analysing_reference');
 

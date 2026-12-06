@@ -8,9 +8,17 @@ pauses, filler words and retakes removed. Then ask the assistant for changes and
 
 ## How an edit works
 
-1. **Prepare (server):** speech-to-text with word timings (ffmpeg's built-in `whisper` filter, runs locally) and pause
-   detection for the reference and every clip → `transcript/`.
-2. **Analyse + plan (Claude Code, headless):** Claude studies the reference and writes `style_profile.json` (rules such as
+1. **Prepare (server):** speech-to-text with word timings (faster-whisper, runs locally) and pause detection for the
+   reference and every clip → `transcript/`. Each transcript is checked for repetition loops and lost sentences; when
+   Telugu/Tenglish speech comes out broken, it is redone in English mode (marked `englishFallback` in the index).
+   At the same time the server scans the reference **frame by frame** (`server/refscan.js`): every cut (including slow
+   fades), each shot's measured look (black & white, colour tint, flash), contact sheets with 3 frames per shot, the
+   opening at 5 fps and an overview → `ref/`.
+
+2. **Analyse + plan (Claude Code, headless):** Claude reads every contact sheet, writes `ref_breakdown.json` (one entry per
+   reference shot plus its "signature moves"), mirrors that structure in the plan (per-shot `look`, `flashIn`, graphic
+   end cards, `captions.style: "stacked"`, corner `overlays`), and compares its render with the reference before finishing.
+   It also writes `style_profile.json` (rules such as
    "B-roll for 1.5–2.5 s on key nouns, about every 7 s", never reference timestamps), reads the transcripts, and writes
    `plan.json`: the cut list over the full footage, captions, punch-ins, B-roll, sound effects and grade.
 3. **Optional online photos and videos** (toggle "Let AI Koorpu find photos and videos online", off by default): Claude
@@ -322,6 +330,8 @@ Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.
 2K, 4K, caption files, transparent captions-only, the cache and the 402 answers).
 `node scripts/music-test.js` checks My Music (uploads, limits, privacy, tempo detection) and real renders with music
 (looping, fades, ducking, beats on the cuts).
+`node scripts/refscan-test.js` checks the frame-by-frame reference scan (cuts, fades, black & white, red tint, sheets) and
+the renderer's looks, flashes, graphic shots, stacked captions, corner badges and edited caption words.
 `node scripts/skills-test.js` checks Style Skills with a fake Claude: Creator-only 402, the 2-skill limit, training,
 example videos deleted, improve, rename, delete, privacy, and a full edit scored against the skill.
 `node scripts/browser-notify-test.js` checks when the Studio shows a browser notification.

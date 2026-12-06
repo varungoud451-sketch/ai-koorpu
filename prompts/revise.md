@@ -7,6 +7,12 @@ Work quickly: aim to finish within about 5 minutes.
 - `style_profile.json`: the style rules learned from the reference. `plan.json`: the plan behind the current edit (version {{VERSION}}).
 - `timeline.json`: segment → output time map. `captions.ass`, `render.filtergraph`: built from `plan.json` by `koorpu-build`.
 - `transcript/`: word-timed transcripts. `assets/manifest.json`: approved internet assets (only these may be used).
+- `ref/scan.md` + `ref/sheet_*.jpg`, `ref/hook.jpg`, `ref/overview.jpg`: the reference scanned shot by shot;
+  `ref_breakdown.json`: its shot list and signature moves. When the user says the edit does not look like the
+  reference, Read these again and copy what is missing.
+- Plan features you can use: per-shot `look` (`"bw"` or `{ "tint": "#E01010", "strength": 0.6 }`), `flashIn`,
+  graphic shots (`{ "graphic": {…}, "duration": 2 }` instead of `clip`), `captions.style: "stacked"`, `overlays`
+  (corner badge), and corrected caption words in `transcript/<clip>.edited.json` (same timings).
 - Reference video: `{{REFERENCE}}`. Raw footage:
 {{FOOTAGE_LIST}}
 

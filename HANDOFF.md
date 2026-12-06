@@ -174,6 +174,16 @@ old "Done" heading.
 Razorpay keys (owner's key page didn't work; UPI QR used instead) · real-money activation (KYC) · Pro auto-renew subscriptions · Showcase videos (need the owner's choice and permission) ·
 Docker image has no faster-whisper (falls back to whisper-cli).
 
+## Copy the reference closely (2026-12-06, after owner feedback "not analysing the reference frame by frame")
+Cause found on the owner's job: the footage transcript was a repetition loop (greedy large-v3 on Tenglish), so captions
+were switched off; Claude saw only ~20 reference frames; the renderer could not do B&W/tint shots, 3-tier captions,
+badges or end cards; asset fallbacks showed search words. Fixes: `server/transcribe.py` beam 5 + quality score
+(coverage vs VAD speech, loop detection) + English-mode retry (cache tag `fw2-`); `server/refscan.js` frame-by-frame
+scan → `ref/` (runs next to the transcription); `build.js` per-shot `look`/`flashIn`, graphic segments,
+`captions.style: "stacked"`, `overlays` badges, `transcript/<clip>.edited.json`; edit.md Step A/C/D and revise.md
+rewritten (shot breakdown, signature moves, compare-with-reference render loop). Test: `scripts/refscan-test.js` (21).
+Note: Claude refuses to read files under Windows short paths (`THANDA~1`): never put DATA_DIR in %TEMP%.
+
 ## Known bugs / caveats
 - Docker test container `koorpu-test` may still exist with a copy of the Claude credentials; Docker Desktop was stopped
   before it could be removed. Run `docker rm -f koorpu-test` when Docker is running.

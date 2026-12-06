@@ -96,7 +96,40 @@ function hasAudio(clip) {
   return (audioCache[clip] = Boolean(String(p.stdout).trim()));
 }
 
+// Per-shot look: "bw" (black & white), { "tint": "#E01010", "strength": 0.6 } (colour wash), plus "flashIn": "#FFFFFF"
+// (the shot starts on a flash of that colour that fades out over ~0.2 s), as reference videos often do.
+function lookChain(s) {
+  const parts = [];
+  const look = s.look;
+  if (look === 'bw' || look === 'blackwhite' || look?.type === 'bw') parts.push('hue=s=0');
+  const tint = typeof look === 'object' && look ? look.tint || look.color : null;
+  const hex = /^#?([0-9a-f]{6})$/i.exec(String(tint || ''));
+  if (hex) {
+    const k = Math.min(1, Math.max(0.1, num(look.strength, 0.6)));
+    const [tr, tg, tb] = [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16) / 255);
+    const row = (c, own) => ['r', 'g', 'b'].map((ch, j) => { const lum = [0.3, 0.59, 0.11][j] * k * c * 1.6; return r3((j === own ? 1 - k : 0) + lum); });
+    const [rr, rg, rb] = row(tr, 0);
+    const [gr, gg, gb] = row(tg, 1);
+    const [br, bg, bb] = row(tb, 2);
+    parts.push(`colorchannelmixer=rr=${rr}:rg=${rg}:rb=${rb}:gr=${gr}:gg=${gg}:gb=${gb}:br=${br}:bg=${bg}:bb=${bb}`);
+  }
+  const flash = /^#?([0-9a-f]{6})$/i.exec(String(s.flashIn || ''));
+  if (flash) parts.push(`fade=t=in:st=0:d=${r3(Math.min(0.25, num(s.out, 1) - num(s.in, 0)))}:color=0x${flash[1]}`);
+  return parts.length ? ',' + parts.join(',') : '';
+}
+
 segments.forEach((s, n) => {
+  if (s.graphic && !s.clip) {
+    // A graphic shot with no camera footage (end card, title card): silent, rendered by the Graphics Engine.
+    const d = Math.min(8, Math.max(0.5, num(s.duration, 2)));
+    const g = buildGraphic(s.graphic, { W, H, FPS, dur: d, font: FONT_FILE, theme: plan.graphics || {} });
+    lines.push(g.graph.replace(/\[(\w+)\]/g, (_, l) => `[gs${n}_${l}]`));
+    lines.push(`[gs${n}_out0]trim=duration=${r3(d)},setpts=PTS-STARTPTS,fps=${FPS},format=yuv420p${lookChain({ ...s, in: 0, out: d })}[v${n}]`);
+    lines.push(`[${inputFor(`anullsrc=r=48000:cl=stereo:d=${r3(d)}`, ['-f', 'lavfi'])}:a]anull,atrim=duration=${r3(d)}[a${n}]`);
+    timeline.push({ seg: s, clip: null, in: 0, out: d, outStart: r3(t), outEnd: r3(t + d) });
+    t += d;
+    return;
+  }
   const clip = insideJob(s.clip);
   const a = num(s.in, 0);
   const b = num(s.out, NaN);
@@ -110,7 +143,7 @@ segments.forEach((s, n) => {
   const zoom = z0 === 1 && z1 === 1
     ? ''
     : `,scale=w='trunc(${W}*(${z0}+(${r3(z1 - z0)})*min(t/${r3(d)},1))/2)*2':h=-2:eval=frame,crop=${W}:${H},setsar=1`;
-  lines.push(`[${idx}:v]setpts=PTS-STARTPTS,fps=${FPS},${cover}${zoom},format=yuv420p,trim=duration=${r3(d)}[v${n}]`);
+  lines.push(`[${idx}:v]setpts=PTS-STARTPTS,fps=${FPS},${cover}${zoom}${lookChain(s)},format=yuv420p,trim=duration=${r3(d)}[v${n}]`);
   const fade = Math.min(0.03, d / 4);
   const asrc = hasAudio(clip)
     ? `[${idx}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo`
@@ -176,6 +209,41 @@ broll.forEach((br, n) => {
   const pos = pip ? `x=W-w-${Math.round(W * 0.05)}:y=${Math.round(H * 0.12)}` : 'x=0:y=0';
   lines.push(`[${vlast}][b${n}]overlay=${pos}:enable='between(t,${r3(at)},${r3(at + dur)})':eof_action=pass[vb${n}]`);
   vlast = `vb${n}`;
+});
+
+// ---------- overlays: brand badge / handle that stays on screen (like the reference's corner badges) ----------
+// plan.overlays = [{ "type": "badge", "text": "Brand", "subtitle": "City", "position": "top-left" | "top-right",
+//                    "color": "#FFFFFF", "accent": "#1B2A6B", "from": 0, "to": 30 }]   (from/to: output seconds, optional)
+const overlays = (Array.isArray(plan.overlays) ? plan.overlays : []).slice(0, 4);
+if (overlays.length) fs.mkdirSync(path.join(cwd, 'overlays'), { recursive: true });
+overlays.forEach((o, n) => {
+  const text = String(o.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40);
+  const sub = String(o.subtitle || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40);
+  if (!text) return;
+  const hex = (v, d) => (/^#?[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).replace('#', '') : d);
+  const fg = hex(o.color, 'FFFFFF');
+  const accent = hex(o.accent, '1B2A6B');
+  const right = o.position === 'top-right';
+  const big = Math.round(H * 0.03);
+  const small = Math.round(big * 0.75);
+  const m = Math.round(W * 0.04);
+  const top = Math.round(H * 0.035);
+  const f1 = `overlays/o${n}a.txt`;
+  const f2 = `overlays/o${n}b.txt`;
+  fs.writeFileSync(path.join(cwd, f1), sub ? text : text);
+  if (sub) fs.writeFileSync(path.join(cwd, f2), sub);
+  const from = Math.max(0, num(o.from, 0));
+  const to = Math.min(total, num(o.to, total));
+  const en = `:enable='between(t,${r3(from)},${r3(to)})'`;
+  const barH = sub ? small + big + 10 : big + 6;
+  const x = right ? `w-tw-${m}` : String(m + Math.round(W * 0.022));
+  const draws = [
+    `drawbox=x=${right ? W - m - Math.round(W * 0.012) : m}:y=${top}:w=${Math.round(W * 0.012)}:h=${barH}:color=0x${accent}:t=fill${en}`,
+    `drawtext=fontfile='${FONT_FILE}':textfile=${f1}:fontsize=${sub ? small : big}:fontcolor=0x${fg}:borderw=2:bordercolor=black@0.5:shadowcolor=black@0.5:shadowx=2:shadowy=2:x=${right ? `w-tw-${m + Math.round(W * 0.022)}` : x}:y=${top}${en}`,
+  ];
+  if (sub) draws.push(`drawtext=fontfile='${FONT_FILE}':textfile=${f2}:fontsize=${big}:fontcolor=0x${accent}:borderw=3:bordercolor=white@0.9:x=${right ? `w-tw-${m + Math.round(W * 0.022)}` : x}:y=${top + small + 8}${en}`);
+  lines.push(`[${vlast}]${draws.join(',')}[vo${n}]`);
+  vlast = `vo${n}`;
 });
 
 // ---------- captions ----------
@@ -327,11 +395,17 @@ function writeCaptions() {
   const index = readJson('transcript/index.json', { items: [] });
   const wordsByClip = {};
   for (const it of index.items || []) {
-    if (it.role === 'footage' && it.words) wordsByClip[it.file] = readJson(it.words, { words: [] }).words || [];
+    if (it.role !== 'footage' || !it.words) continue;
+    // The editor may write corrected caption words (spelling, romanised Telugu, …) with the same timings to
+    // transcript/<clip>.edited.json; the build prefers it.
+    const edited = it.words.replace(/\.json$/, '.edited.json');
+    const fixed = fs.existsSync(path.join(cwd, edited)) ? readJson(edited, null)?.words : null;
+    wordsByClip[it.file] = Array.isArray(fixed) && fixed.length ? fixed : readJson(it.words, { words: [] }).words || [];
   }
   const FILLER = /^(um+|uh+|erm+|hmm+|ah+|uhm+)[.,!?]*$/i;
   const keywords = new Set((cap.highlightWords || []).map((w) => norm(w)));
-  const perCaption = Math.min(8, Math.max(1, num(cap.wordsPerCaption, 3)));
+  const stacked = cap.style === 'stacked';
+  const perCaption = stacked ? Math.min(3, Math.max(1, num(cap.wordsPerCaption, 3))) : Math.min(8, Math.max(1, num(cap.wordsPerCaption, 3)));
   const upper = cap.case === 'upper';
 
   // Words on the output timeline.
@@ -386,7 +460,22 @@ function writeCaptions() {
     const nextStart = groups[gi + 1]?.[0].s ?? total;
     const end = Math.min(nextStart, g[g.length - 1].e + 0.25);
     cues.push({ start: r3(start), end: r3(end), text: g.map((x) => String(upper ? x.w.toUpperCase() : x.w)).join(' ') });
-    if (mode === 'active-word') {
+    if (stacked) {
+      // Three tiers like many talking-head reels: small italic word(s) above, the key word big in the highlight
+      // colour, small letter-spaced capitals below. The key word is a highlight word if there is one, else the longest.
+      let k = g.findIndex((x) => keywords.has(norm(x.w)));
+      if (k < 0) k = g.reduce((bi, x, i) => (norm(x.w).length > norm(g[bi].w).length ? i : bi), 0);
+      const above = g.slice(0, k).map((x) => clean(x.w)).join(' ');
+      const below = g.slice(k + 1).map((x) => clean(x.w).toUpperCase()).join(' ');
+      const main = clean(g[k].w);
+      const smallSz = Math.round(size * 0.42);
+      const tinySz = Math.round(size * 0.3);
+      const parts = [];
+      if (above) parts.push(`{\\fs${smallSz}\\i1\\b0\\c${primary}\\bord${Math.max(1, Math.round(smallSz / 14))}}${above}`);
+      parts.push(`{\\fs${size}\\i0\\b1\\c${highlight}\\bord${Math.round(size / 12)}}${main}`);
+      if (below) parts.push(`{\\fs${tinySz}\\i0\\b0\\fsp${Math.round(tinySz * 0.5)}\\c${primary}\\bord${Math.max(1, Math.round(tinySz / 12))}}${below}`);
+      events.push(`Dialogue: 0,${ts(start)},${ts(end)},Cap,,0,0,0,,${pop}${parts.join('\\N')}`);
+    } else if (mode === 'active-word') {
       // Karaoke-style: the spoken word lights up.
       g.forEach((w, wi) => {
         const ws = wi === 0 ? start : w.s;

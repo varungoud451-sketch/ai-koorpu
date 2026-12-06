@@ -94,7 +94,7 @@ export async function speechEngine() {
       engineCache = {
         kind: 'faster-whisper', model: p.model, device: p.device, computeType: p.compute_type,
         workers: gpu ? fw.gpuWorkers : PARALLEL, threads: gpu ? 2 : THREADS,
-        tag: `fw-${path.basename(p.model)}-${p.device}`,
+        tag: `fw2-${path.basename(p.model)}-${p.device}`,
       };
       return engineCache;
     }
@@ -315,7 +315,7 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
     // 3. Speech-to-text.
     const ready = todo.filter((it) => it.wav);
     const store = (it, t) => {
-      it.result = { language: t?.language || null, words: t?.words || null, silences: it.silences || [] };
+      it.result = { language: t?.language || null, words: t?.words || null, silences: it.silences || [], ...(t?.fallback ? { fallback: t.fallback, spokenLanguage: t.spokenLanguage || null } : {}), ...(t?.quality != null ? { quality: t.quality } : {}) };
       if (t) fs.writeFileSync(it.cacheFile, JSON.stringify(it.result));
       const words = t?.words?.length ?? 0;
       log(`  ✓ ${it.path}: ${it.entry.duration}s, ${words} words${t?.seconds ? ` in ${fmtTime(t.seconds)}` : ''} (${state.done + 1}/${total})`);
@@ -361,9 +361,9 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
       const r = it.cached || it.result;
       const base = `transcript/${it.name}`;
       if (r?.words) {
-        fs.writeFileSync(path.join(dir, `${base}.json`), JSON.stringify({ file: it.path, language: r.language, duration: it.entry.duration, words: r.words }));
+        fs.writeFileSync(path.join(dir, `${base}.json`), JSON.stringify({ file: it.path, language: r.language, ...(r.fallback ? { spokenLanguage: r.spokenLanguage, note: 'The speech is not English: this text is English-mode output (close to a translation). Captions may be rewritten in the spoken language in Latin script.' } : {}), duration: it.entry.duration, words: r.words }));
         fs.writeFileSync(path.join(dir, `${base}.txt`), toLines(r.words));
-        Object.assign(it.entry, { words: `${base}.json`, text: `${base}.txt`, language: r.language, wordCount: r.words.length });
+        Object.assign(it.entry, { words: `${base}.json`, text: `${base}.txt`, language: r.language, wordCount: r.words.length, ...(r.fallback ? { spokenLanguage: r.spokenLanguage, englishFallback: true } : {}), ...(r.quality != null ? { quality: r.quality } : {}) });
       }
       it.entry.silences = r?.silences || [];
       index.items.push(it.entry);
