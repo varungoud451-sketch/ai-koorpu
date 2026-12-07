@@ -1,7 +1,9 @@
 // Sign-in: Google (OAuth 2.0 authorization-code flow) and, in DEMO_MODE, a guest account.
 // Sessions are signed, HttpOnly cookies. When AUTH_REQUIRED is off, everyone is the local user.
 import crypto from 'node:crypto';
-import { config, authRequired, demoMode, googleConfigured, isProduction } from './config.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config, authRequired, demoMode, googleConfigured, isProduction, DATA_DIR } from './config.js';
 import { recordSignup } from './signups.js';
 import { upsertGoogleUser, createGuestUser, getUser, LOCAL_USER, quotaFor } from './users.js';
 import { planOf, realPlanOf, featuresFor, entitlementsFor } from './plans.js';
@@ -11,6 +13,22 @@ const SESSION_COOKIE = 'koorpu_session';
 const STATE_COOKIE = 'koorpu_oauth_state';
 const NEXT_COOKIE = 'koorpu_next';
 const SESSION_DAYS = 30;
+
+// Step-by-step record of Google sign-ins (DATA_DIR/google-signin.log, git-ignored), so a failed sign-in shows where it
+// stopped. No codes, tokens or emails are written; the file is cut to the last 200 lines.
+const AUTH_LOG = path.join(DATA_DIR, 'google-signin.log');
+function authLog(req, step) {
+  try {
+    const ua = String(req.headers['user-agent'] || '').replace(/[^\x20-\x7e]/g, '').slice(0, 120);
+    const line = `${new Date().toISOString()}  ${step}  host=${req.headers.host || '?'}  browser=${ua}\n`;
+    let old = '';
+    try { old = fs.readFileSync(AUTH_LOG, 'utf8'); } catch { /* first line */ }
+    fs.writeFileSync(AUTH_LOG, (old + line).split('\n').slice(-201).join('\n'));
+    console.log(`[google sign-in] ${step}`);
+  } catch {
+    /* logging must never break sign-in */
+  }
+}
 
 // Pages that need a signed-in user. Visiting one signed out redirects to /signin?next=<page>.
 export const PROTECTED_PAGES = ['/studio', '/edits', '/music', '/skills', '/settings'];
@@ -170,6 +188,7 @@ export function authRoutes(app) {
       prompt: 'select_account',
     });
     res.set('Set-Cookie', [cookie(STATE_COOKIE, state, { maxAge: 600, req }), cookie(NEXT_COOKIE, next, { maxAge: 600, req })]);
+    authLog(req, `1 sent to Google (redirect_uri ${redirectUri(req)})`);
     res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
   });
 
@@ -178,6 +197,7 @@ export function authRoutes(app) {
     const next = safeNext(cookies[NEXT_COOKIE]);
     const fail = (code) => res.redirect(`/signin?error=${code}&next=${encodeURIComponent(next)}`);
     if (!authRequired || !googleConfigured) return res.redirect('/signin');
+    authLog(req, `2 back from Google: code=${req.query.code ? 'yes' : 'no'} error=${String(req.query.error || 'none').slice(0, 60)} state=${!req.query.state ? 'missing' : req.query.state === cookies[STATE_COOKIE] ? 'ok' : cookies[STATE_COOKIE] ? 'mismatch' : 'no-cookie'}`);
     if (req.query.error) return fail('google_cancelled'); // user pressed Cancel on Google's screen
     if (!req.query.code || !req.query.state || req.query.state !== cookies[STATE_COOKIE]) return fail('expired');
     try {
@@ -196,6 +216,7 @@ export function authRoutes(app) {
       const tokens = await tokenRes.json();
       if (!tokenRes.ok || !tokens.id_token) {
         console.warn('Google token exchange failed:', tokens.error, tokens.error_description);
+        authLog(req, `3 token exchange failed: ${String(tokens.error || tokenRes.status).slice(0, 60)} ${String(tokens.error_description || '').slice(0, 120)}`);
         return fail('google_failed');
       }
       // The ID token came straight from Google's token endpoint over TLS, so its claims can be trusted;
@@ -204,7 +225,10 @@ export function authRoutes(app) {
       const valid = claims.aud === config.google.clientId
         && ['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)
         && claims.exp * 1000 > Date.now();
-      if (!valid) return fail('google_failed');
+      if (!valid) {
+        authLog(req, '3 ID token not valid');
+        return fail('google_failed');
+      }
       if (!claims.email_verified) return fail('email_unverified');
       const user = upsertGoogleUser({ sub: claims.sub, email: claims.email, name: claims.name || claims.email, picture: claims.picture || '' });
       try {
@@ -217,8 +241,10 @@ export function authRoutes(app) {
         cookie(STATE_COOKIE, '', { maxAge: 0, req }),
         cookie(NEXT_COOKIE, '', { maxAge: 0, req }),
       ]);
+      authLog(req, '4 signed in OK');
       res.redirect(next);
     } catch (err) {
+      authLog(req, `3 error: ${String(err.message).slice(0, 120)}`);
       console.warn('Google sign-in error:', err.message);
       fail('google_unreachable');
     }
