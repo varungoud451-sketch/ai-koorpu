@@ -21,12 +21,12 @@ import {
 } from './skills.js';
 import { validateExport, exportInfo, startExport, getExport, exportFile, ExportError } from './export.js';
 import { PLANS as PLAN_CONFIG } from '../src/config/plans.js';
-import { setViewAs } from './users.js';
+import { setViewAs, listGoogleUsers } from './users.js';
 import { cleanNote, STYLE_PREFS } from './notes.js';
 import { notifyStatusLine, channelModes } from './notify/index.js';
 import { readWatchToken, unsubscribe, resubscribe } from './notify/store.js';
 import { cleanPrefs, maskEmail } from './notify/validate.js';
-import { recordSignup, waitlistLimited, WAITLIST_PLANS, sheetsMode } from './signups.js';
+import { recordSignup, waitlistLimited, WAITLIST_PLANS, sheetsMode, syncSignups } from './signups.js';
 import { publicShowcase, showcaseFile } from './showcase.js';
 import { publicProducts, PLAN_LABELS } from './products.js';
 import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMode, PaymentError } from './payments.js';
@@ -738,6 +738,9 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`Sign-in required: ${authEnabled ? 'yes' : 'no (single local user)'} · Google: ${googleConfigured ? `configured (redirect ${config.publicUrl || `http://localhost:${config.port}`}/auth/google/callback)` : 'not configured'} · Demo guests: ${demoMode ? 'on' : 'off'}`);
   console.log(`Notifications: ${notifyStatusLine()}`);
   console.log(`Sign-up list: ${sheetsMode()}`);
+  syncSignups(listGoogleUsers())
+    .then((n) => n && console.log(`Sign-up list: ${n} earlier sign-up${n === 1 ? '' : 's'} sent to Google Sheets`))
+    .catch(() => {});
   const payMode = paymentsMode();
   console.log(`Payments: ${payMode === 'off' ? 'not set up (Pricing shows a waitlist)' : payMode === 'upi' ? `UPI QR to ${config.upi.id} (you approve each payment${config.paymentsEmail ? ' from your email' : ' on /admin/payments'})` : `Razorpay (${payMode} mode)`}`);
   if (isProduction && !authEnabled) console.warn('WARNING: production with AUTH_REQUIRED off. The API is disabled until sign-in is turned on.');

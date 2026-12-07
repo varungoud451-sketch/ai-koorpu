@@ -82,6 +82,39 @@ export function recordSignup({ email, name, source, plan = '', page = '' }) {
   return { ok: true, duplicate: Boolean(existing) };
 }
 
+/**
+ * Runs at server start: makes sure every Google account that ever signed in is in the sign-up list (also people who
+ * signed in before the list or the Sheet existed), and re-sends rows the Sheet did not accept earlier.
+ * Sends one row at a time so the Sheet is never flooded. Returns the number of rows sent.
+ */
+export async function syncSignups(googleUsers = []) {
+  if (!config.sheetsWebhookUrl) return 0;
+  const list = load();
+  const key = (email, source) => `${String(email).trim().toLowerCase()}|${source}`;
+  const known = new Map(list.map((r) => [key(r.email, r.source), r]));
+  let added = false;
+  for (const u of googleUsers) {
+    if (!isEmail(u.email) || known.has(key(u.email, 'google-signin'))) continue;
+    const entry = { email: u.email.trim().toLowerCase(), name: text(u.name, 100), source: 'google-signin', plan: '', page: '', at: new Date().toISOString(), sheet: false };
+    list.push(entry);
+    known.set(key(entry.email, entry.source), entry);
+    added = true;
+  }
+  if (added) save(list);
+  let sent = 0;
+  for (const r of list.filter((x) => !x.sheet)) {
+    if (!(await sendToSheet({ email: r.email, name: r.name, source: r.source, plan: r.plan, page: r.page }))) continue;
+    const fresh = load();
+    const f = fresh.find((x) => x.email === r.email && x.source === r.source);
+    if (f) {
+      f.sheet = true;
+      save(fresh);
+    }
+    sent++;
+  }
+  return sent;
+}
+
 // ---------- Pricing waitlist rate limit: 5 per IP per hour ----------
 const hits = new Map();
 export function waitlistLimited(ip) {

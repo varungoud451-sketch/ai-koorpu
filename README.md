@@ -154,7 +154,8 @@ access (in demo mode) still works.
   `SHEETS_WEBHOOK_URL` is set, each one is also sent once to a Google Sheet. Setup (free): create a Google Sheet →
   Extensions → Apps Script → paste `scripts/google-sheets-signups.gs` → Deploy → New deployment → Web app, Execute as
   *Me*, Access *Anyone* → copy the `…/exec` URL into `SHEETS_WEBHOOK_URL=` and restart. Rows arrive in the **Signups** tab.
-  Rows that fail to send stay in `signups.json` and are retried on that person's next sign-in.
+  Rows that fail to send stay in `signups.json` and are retried at the next server start (which also adds any Google
+  account that signed in before the Sheet was connected).
 
 ### Google sign-in setup
 
@@ -326,6 +327,7 @@ Add `--send-to you@gmail.com` to also send one real email when SMTP is set up.
 `node scripts/payments-test.js` checks edit credits, the watermark rule and Razorpay payments against a local fake Razorpay.
 `node scripts/upi-payments-test.js` checks UPI QR orders, UTR claims, the owner's review link and admin page, and emails.
 `node scripts/site-pages-test.js` checks the public pages, the Showcase API and media, the waitlist and the sign-up list.
+`node scripts/signups-sync-test.js` checks that every Google account reaches the Google Sheet (fake Apps Script, no network).
 `node scripts/export-test.js` checks the plan rules and real exports for Free, Pro and Creator (720p with watermark, 1080p60,
 2K, 4K, caption files, transparent captions-only, the cache and the 402 answers).
 `node scripts/music-test.js` checks My Music (uploads, limits, privacy, tempo detection) and real renders with music

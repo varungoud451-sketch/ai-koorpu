@@ -60,6 +60,10 @@ export function setViewAs(userId, plan) {
   return u.viewAs || null;
 }
 
+/** Everyone who has signed in with Google: [{ email, name }] (for the sign-up list in Google Sheets). */
+export const listGoogleUsers = () =>
+  Object.values(users).filter((u) => u?.kind === 'google' && u.email).map((u) => ({ email: u.email, name: u.name || '' }));
+
 export const getUser = (id) => (id === LOCAL_USER.id ? LOCAL_USER : users[id] || null);
 
 /** Remember that this user started a job (so in-progress edits count toward the limit). */

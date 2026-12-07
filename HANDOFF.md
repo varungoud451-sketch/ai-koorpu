@@ -117,8 +117,10 @@ login/quota tests (18 checks) · Graphics Engine (4 templates, 9:16 + 16:9, tran
 Home (hero, how it works, features, showcase preview, pricing, FAQ, call to action) · `/showcase` (server/showcase.js,
 `scripts/add-to-showcase.js`, files in git-ignored `showcase/`; empty for now) · `/pricing` (web/src/data/plans.js,
 waitlist → server/signups.js) · `/about` · menu with a phone menu · new footer · browser notifications card in the Studio.
-Sign-up list: Google sign-ins + waitlist → `signups.json`, plus a Google Sheet when `SHEETS_WEBHOOK_URL` is set (not set
-yet; the owner must deploy the Apps Script). Tests: `scripts/site-pages-test.js`, `scripts/browser-notify-test.js`.
+Sign-up list: Google sign-ins + waitlist → `signups.json` and the owner's Google Sheet (`SHEETS_WEBHOOK_URL` set and live,
+2026-12-07). At every server start `syncSignups()` adds every Google account in users.json and re-sends rows the Sheet
+missed. Header "Sign in with Google" (desktop + phone menu) goes straight to `/auth/google` when Google is configured.
+Tests: `scripts/site-pages-test.js`, `scripts/signups-sync-test.js`, `scripts/browser-notify-test.js`.
 
 ## Plans, watermark, payments (2026-12-05)
 Free = 3 watermarked edits; Feel It ₹25 once (3 clean edits, once per account); Pro/Creator (was Max) priced later (placeholders),

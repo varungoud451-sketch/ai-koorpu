@@ -3,6 +3,17 @@ import { LogOut, Settings, Film, Sparkles, Menu, X, Music, Wand2 } from 'lucide-
 import { Wordmark } from './Logo.jsx';
 import { Link, navigate } from '../lib/router.jsx';
 import { signOut } from '../lib/api.js';
+import { GoogleG } from './SignIn.jsx';
+
+// One click to Google's account chooser when Google sign-in is set up; otherwise the sign-in page (guest access).
+function GoogleSignInLink({ me, path, className, children }) {
+  const next = path && !['/', '/signin'].includes(path) ? path : '/studio';
+  return me?.googleConfigured ? (
+    <a href={`/auth/google?next=${encodeURIComponent(next)}`} className={className}>{children}</a>
+  ) : (
+    <Link to={`/signin?next=${encodeURIComponent(next)}`} className={className}>{children}</Link>
+  );
+}
 
 function Avatar({ user, size = 32 }) {
   const initial = (user.name || user.email || '?').trim()[0]?.toUpperCase();
@@ -157,9 +168,9 @@ export default function Nav({ me, onStart, minimal = false, path = '/' }) {
             ) : (
               <>
                 {me?.authRequired && (
-                  <Link to="/signin" className="btn-secondary hidden h-9 items-center rounded-[10px] px-3.5 text-[13px] font-medium sm:inline-flex">
-                    Sign in
-                  </Link>
+                  <GoogleSignInLink me={me} path={path} className="btn-secondary hidden h-9 items-center gap-2 rounded-[10px] px-3.5 text-[13px] font-medium sm:inline-flex">
+                    <GoogleG size={16} /> Sign in with Google
+                  </GoogleSignInLink>
                 )}
                 <button type="button" onClick={onStart} className="btn-primary inline-flex h-9 items-center rounded-[10px] px-4 text-[13px] font-medium">
                   Start free
@@ -186,7 +197,9 @@ export default function Nav({ me, onStart, minimal = false, path = '/' }) {
             ))}
             {!signedIn && me?.authRequired && (
               <li className="mt-2 border-t border-line px-3 pt-4 pb-1">
-                <Link to="/signin" className="btn-secondary flex h-11 items-center justify-center rounded-[12px] text-[15px] font-medium">Sign in with Google</Link>
+                <GoogleSignInLink me={me} path={path} className="btn-secondary flex h-11 items-center justify-center gap-2.5 rounded-[12px] text-[15px] font-medium">
+                  <GoogleG /> Sign in with Google
+                </GoogleSignInLink>
               </li>
             )}
           </ul>
