@@ -234,7 +234,7 @@ const fmtTime = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${String(Math.round(s 
  * Never throws except when cancelled: missing transcripts just mean the agent works from audio levels instead.
  * opts.onProgress({ done, total, fraction, elapsed, eta }) · opts.signal (AbortSignal) cancels.
  */
-export async function prepareMedia(dir, job, log, { onProgress = () => {}, signal } = {}) {
+export async function prepareMedia(dir, job, log, { onProgress = () => {}, signal, onTool = () => {} } = {}) {
   const outDir = path.join(dir, 'transcript');
   const wavDir = path.join(outDir, 'wav');
   fs.mkdirSync(wavDir, { recursive: true });
@@ -282,7 +282,9 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
     await pool(items, 4, async (it) => {
       if (signal?.aborted) throw cancelled();
       const abs = path.join(dir, it.path);
+      const t0 = Date.now();
       const info = await probe(abs);
+      onTool({ tool: 'ffprobe', input: it.path, output: `Observed: ${round(info.duration)} s, ${info.hasAudio ? 'has audio' : 'no audio'}`, ms: Date.now() - t0, status: 'ok' });
       it.entry = { role: it.role, file: it.path, duration: round(info.duration), hasAudio: info.hasAudio, words: null, text: null, silences: [] };
       state.durations[it.id] = info.hasAudio ? Math.max(1, info.duration) : 0.5;
       it.cacheFile = path.join(CACHE_DIR, `${await hashFile(abs)}-${engine.tag}-${config.whisperLanguage}.json`);
@@ -295,6 +297,7 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
       }
     });
     const cachedCount = items.filter((it) => it.cached).length;
+    for (const it of items.filter((x) => x.cached)) onTool({ tool: 'Whisper speech-to-text', input: it.path, output: `Observed: from cache, ${it.cached.words?.length || 0} words${it.cached.quality != null ? `, confidence ${Math.round(it.cached.quality * 100)}%` : ''}`, ms: 0, status: 'ok' });
     if (cachedCount) log(`  ${cachedCount} clip${cachedCount === 1 ? '' : 's'} already transcribed (cache)`);
 
     // 2. Audio → 16 kHz mono WAV for the rest, plus the pause map from the WAV.
@@ -302,13 +305,24 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
     await pool(todo, Math.max(2, PARALLEL), async (it) => {
       if (signal?.aborted) throw cancelled();
       it.wav = path.join(wavDir, `${it.name}.wav`);
-      const res = await ffmpeg(['-hide_banner', '-v', 'error', '-y', '-i', path.join(dir, it.path), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', it.wav], { signal });
-      if (!res.ok) {
+      // Failed tool calls are retried with backoff (1 s, 3 s), at most 2 retries; each attempt is in the trace.
+      let res = { ok: false };
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const t0 = Date.now();
+        res = await ffmpeg(['-hide_banner', '-v', 'error', '-y', '-i', path.join(dir, it.path), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', it.wav], { signal });
         if (signal?.aborted) throw cancelled();
+        const retry = !res.ok && attempt < 3;
+        onTool({ tool: 'ffmpeg (audio → 16 kHz WAV)', input: `${it.path}${attempt > 1 ? ` · retry ${attempt - 1}` : ''}`, output: `Observed: ${res.ok ? 'WAV ready' : `failed${retry ? `, retrying in ${attempt === 1 ? 1 : 3}s` : ''}`}`, ms: Date.now() - t0, status: res.ok ? 'ok' : retry ? 'retry' : 'error', attempt });
+        if (res.ok) break;
+        if (retry) await new Promise((r) => setTimeout(r, attempt === 1 ? 1000 : 3000));
+      }
+      if (!res.ok) {
         it.wav = null;
         return;
       }
+      const t1 = Date.now();
       it.silences = await detectSilences(it.wav, dir, signal).catch(() => []);
+      onTool({ tool: 'ffmpeg silencedetect (pauses)', input: it.path, output: `Observed: ${it.silences.length} pauses`, ms: Date.now() - t1, status: 'ok' });
     });
     if (signal?.aborted) throw cancelled();
 
@@ -318,6 +332,7 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
       it.result = { language: t?.language || null, words: t?.words || null, silences: it.silences || [], ...(t?.fallback ? { fallback: t.fallback, spokenLanguage: t.spokenLanguage || null } : {}), ...(t?.quality != null ? { quality: t.quality } : {}) };
       if (t) fs.writeFileSync(it.cacheFile, JSON.stringify(it.result));
       const words = t?.words?.length ?? 0;
+      onTool({ tool: 'Whisper speech-to-text', input: it.path, output: `Observed: ${t ? `${words} words${t.language ? `, ${t.language}` : ''}${t.quality != null ? `, confidence ${Math.round(t.quality * 100)}%` : ''}${t.fallback ? ', English-mode retry used' : ''}` : 'no transcript'}`, ms: t?.seconds ? Math.round(t.seconds * 1000) : null, status: t ? 'ok' : 'error' });
       log(`  ✓ ${it.path}: ${it.entry.duration}s, ${words} words${t?.seconds ? ` in ${fmtTime(t.seconds)}` : ''} (${state.done + 1}/${total})`);
       finish(it);
     };

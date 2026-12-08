@@ -12,6 +12,8 @@ import { searchRequests, downloadSelections, sanitizeRequests, writeManifest, wr
 import { fallbackGraphic } from './graphics.js';
 import { applyWatermark, cleanSource } from './watermark.js';
 import { musicPromptText } from './music.js';
+import * as A from './agents.js';
+import { runTeamEdit } from './team.js';
 
 // Only what the edit needs: ffmpeg/ffprobe (network-guarded, see server/bin), the local plan builder,
 // a few harmless shell helpers, and file tools in the job folder. No web tools, no curl.
@@ -86,7 +88,7 @@ function buildPrompt(file, job, extra = {}) {
 }
 
 // ---------- spawn claude ----------
-function childEnv() {
+export function childEnv(extra = {}) {
   const env = { ...process.env };
   // Don't leak settings from any Claude Code session that started this server.
   for (const k of Object.keys(env)) if (k.startsWith('CLAUDE')) delete env[k];
@@ -103,7 +105,7 @@ function childEnv() {
   // Plain C:/... paths: Git Bash rewrites pre-escaped "C\:/..." values as Unix path lists. build.js escapes them.
   env.KOORPU_FONT_FILE = String(config.fontFile).replace(/\\/g, '/');
   env.KOORPU_FONTS_DIR = String(config.fontsDir).replace(/\\/g, '/');
-  return env;
+  return Object.assign(env, extra);
 }
 
 function killTree(child) {
@@ -134,7 +136,7 @@ function stageFromTool(name, input = {}) {
 /**
  * Runs claude -p in the job folder. Resolves { ok, result, error }.
  */
-export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet = false, timeoutMs = config.jobTimeoutMs, cwd: workDir, log: logFn } = {}) {
+export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet = false, timeoutMs = config.jobTimeoutMs, cwd: workDir, log: logFn, agent = null, env: extraEnv = {} } = {}) {
   return new Promise((resolve) => {
     // Normally a job folder; Style Skill training passes its own folder and log (it is not a job).
     const cwd = workDir || jobDir(jobId);
@@ -153,7 +155,7 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
     log('▸ Starting Claude Code…');
     let child;
     try {
-      child = spawn(config.claudeBin, [...config.claudeBinArgs, ...args], { cwd, env: childEnv(), windowsHide: true });
+      child = spawn(config.claudeBin, [...config.claudeBinArgs, ...args], { cwd, env: childEnv(extraEnv), windowsHide: true });
       claudeChildren.set(jobId, child);
     } catch (err) {
       return resolve({ ok: false, error: `Could not start Claude Code: ${err.message}` });
@@ -164,6 +166,8 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
     let stderr = '';
     let buf = '';
     let settled = false;
+    // Agent runs: every tool call goes into the job's trace (tool_use → running, tool_result → "Observed: …").
+    const toolIds = new Map();
 
     const timer = setTimeout(() => {
       log(`✕ Timed out after ${timeoutMs / 60000} minutes.`);
@@ -180,6 +184,7 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
             block.text.split('\n').forEach((l) => log(l));
           } else if (block.type === 'tool_use') {
             log(summariseTool(block.name, block.input));
+            if (agent && !workDir) toolIds.set(block.id, A.trace(jobId, { agent, tool: A.classifyTool(block.name, block.input), input: A.toolInputSummary(block.name, block.input), status: 'running' }));
             if (quiet) continue;
             const s = stageFromTool(block.name, block.input);
             if (s) advanceStage(jobId, s);
@@ -189,6 +194,10 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
         }
       } else if (evt.type === 'user') {
         for (const block of evt.message?.content || []) {
+          if (block.type === 'tool_result' && toolIds.has(block.tool_use_id)) {
+            A.traceEnd(jobId, toolIds.get(block.tool_use_id), { status: block.is_error ? 'error' : 'ok', output: `Observed: ${A.toolResultSummary(block.content)}` });
+            toolIds.delete(block.tool_use_id);
+          }
           if (block.type === 'tool_result' && block.is_error) {
             const msg = Array.isArray(block.content) ? block.content.map((c) => c.text || '').join(' ') : String(block.content || '');
             log(`  ! ${msg.replace(/\s+/g, ' ').slice(0, 300)}`);
@@ -224,6 +233,8 @@ export function runClaude(jobId, prompt, { resume, tools = ALLOWED_TOOLS, quiet 
       settled = true;
       if (claudeChildren.get(jobId) === child) claudeChildren.delete(jobId);
       clearTimeout(timer);
+      for (const id of toolIds.values()) A.traceEnd(jobId, id, { status: 'error', output: 'Observed: no result (the agent stopped)' });
+      toolIds.clear();
       if (err) return resolve({ ok: false, error: `Could not start Claude Code: ${err.message}` });
       if (/not logged in|please run \/login|invalid api key/i.test(stderr + (finalResult || ''))) {
         return resolve({ ok: false, error: 'Claude Code is not signed in. See the README to sign in.' });
@@ -249,7 +260,7 @@ export function probeDuration(file) {
 
 // ---------- prompt text for the job options ----------
 
-function outputLengthText(len) {
+export function outputLengthText(len) {
   const limit = OUTPUT_LENGTHS[len];
   if (!limit) {
     return 'Follow my footage (default): NO artificial limit. The length comes from the meaningful content of the raw footage ' +
@@ -261,7 +272,7 @@ function outputLengthText(len) {
     'If it is already shorter, do not pad it.';
 }
 
-function assetModeText(allowInternet) {
+export function assetModeText(allowInternet) {
   if (!allowInternet) {
     return 'NOT allowed. Do not write asset_requests.json. For B-roll slots use cutaways from the raw footage, punch-ins, ' +
       'or animated graphics (`broll.source.type`: "footage" or "graphic"). Complete Steps A-D and render.';
@@ -278,7 +289,7 @@ function assetModeText(allowInternet) {
   ].join('\n');
 }
 
-function transcriptsText(index) {
+export function transcriptsText(index) {
   const lines = ['- `transcript/index.json`: duration, audio, word count and pause ranges for every file'];
   for (const it of index?.items || []) {
     if (it.text) lines.push(`- \`${it.text}\` (lines with times) and \`${it.words}\` (word times) for \`${it.file}\`${it.language ? `, language: ${it.language}` : ''}`);
@@ -292,6 +303,15 @@ function transcriptsText(index) {
 const approvalTimers = new Map();
 
 async function completeIfRendered(jobId, res) {
+  if (await finishFirstEdit(jobId, { reviewNotes: true })) return true;
+  const reason = res.error || 'The AI finished without producing output.mp4.';
+  addLog(jobId, `✕ ${reason}`);
+  updateJob(jobId, { status: 'error', error: reason });
+  return false;
+}
+
+/** A first edit rendered output.mp4: keep v1, add the watermark (free edits), mark done, then the reviews. */
+export async function finishFirstEdit(jobId, { reviewNotes = false } = {}) {
   const out = path.join(jobDir(jobId), 'output.mp4');
   const duration = fs.existsSync(out) ? await probeDuration(out) : 0;
   if (duration > 0) {
@@ -312,20 +332,17 @@ async function completeIfRendered(jobId, res) {
     const done = updateJob(jobId, { status: 'done', progress: 100, version: 1, error: null, outputSeconds: Math.round(duration * 10) / 10 });
     // A free edit is used up only when an edit actually succeeds.
     if (done?.owner) recordCompletedEdit(done.owner, jobId);
-    await reviewBrief(jobId);
+    if (reviewNotes) await reviewBrief(jobId);
     await reviewSkill(jobId);
     return true;
   }
-  const reason = res.error || 'The AI finished without producing output.mp4.';
-  addLog(jobId, `✕ ${reason}`);
-  updateJob(jobId, { status: 'error', error: reason });
   return false;
 }
 
 // ---------- editing notes: the Director's checklist and the Critic's review ----------
 
 /** Reads (once) the checklist the Director wrote for the user's note, cleans it, and remembers style preferences. */
-function loadChecklist(jobId) {
+export function loadChecklist(jobId) {
   const job = getJob(jobId);
   if (!job?.brief?.text || job.brief.checklist) return;
   const file = path.join(jobDir(jobId), 'brief_checklist.json');
@@ -360,7 +377,7 @@ async function reviewBrief(jobId) {
       OUTPUT_SECONDS: String(job.outputSeconds ?? 'unknown'),
       OUTPUT_LENGTH: outputLengthText(job.options?.outputLength),
     });
-    await runClaude(jobId, prompt, { tools: CRITIC_TOOLS, quiet: true, timeoutMs: CRITIC_TIMEOUT_MS });
+    await runClaude(jobId, prompt, { tools: CRITIC_TOOLS, quiet: true, timeoutMs: CRITIC_TIMEOUT_MS, agent: 'critic' });
   } catch (err) {
     addLog(jobId, `  ! request check failed: ${err.message}`);
   }
@@ -382,13 +399,21 @@ async function reviewSkill(jobId) {
   if (!job?.skill) return;
   const file = path.join(jobDir(jobId), 'skill_review.json');
   fs.rmSync(file, { force: true });
+  // With the agent team this is the Critic's second turn; it is skipped when the budget is used up.
+  if (job.team?.kind === 'edit') {
+    const turn = A.takeTurn(jobId, 'critic');
+    if (!turn.ok) {
+      A.replan(jobId, `${turn.reason}: the Style Skill score was skipped.`);
+      return;
+    }
+  }
   updateJob(jobId, { skill: { ...job.skill, reviewing: true, review: null } });
   addLog(jobId, `▸ Scoring the edit against your Style Skill "${job.skill.name}"…`);
   try {
     const prompt = fs.readFileSync(path.join(PROMPTS_DIR, 'skill-critic.md'), 'utf8')
       .replaceAll('{{SKILL_NAME}}', String(job.skill.name).replace(/[`"{}]/g, ''))
       .replaceAll('{{OUTPUT_SECONDS}}', String(job.outputSeconds ?? 'unknown'));
-    await runClaude(jobId, prompt, { tools: SKILL_CRITIC_TOOLS, quiet: true, timeoutMs: CRITIC_TIMEOUT_MS });
+    await runClaude(jobId, prompt, { tools: SKILL_CRITIC_TOOLS, quiet: true, timeoutMs: CRITIC_TIMEOUT_MS, agent: 'critic' });
   } catch (err) {
     addLog(jobId, `  ! skill check failed: ${err.message}`);
   }
@@ -407,7 +432,7 @@ async function reviewSkill(jobId) {
  * Moves an MP4/MOV index (moov) to the front, without re-encoding, so the reference plays at once in the browser
  * even over a slow public link. Skips files that are already streamable; any problem leaves the file as it was.
  */
-function makeStreamable(dir, rel) {
+export function makeStreamable(dir, rel) {
   const file = path.join(dir, rel);
   if (!/\.(mp4|mov|m4v)$/i.test(rel) || !fs.existsSync(file)) return Promise.resolve();
   try {
@@ -450,6 +475,8 @@ function makeStreamable(dir, rel) {
 
 /** Step 1: transcribe, analyse, plan (and render unless internet assets may be requested). */
 export function startEdit(jobId) {
+  // The agent team (default): the Director runs the steps and takes queue slots itself.
+  if (config.agentMode === 'team') return runTeamEdit(jobId);
   return enqueue(async () => {
     const job = getJob(jobId);
     if (!job) return;
@@ -492,7 +519,7 @@ export function startEdit(jobId) {
         ASSET_MODE: assetModeText(allowInternet),
         TRANSCRIPTS: transcriptsText(index),
       });
-      const res = await runClaude(jobId, prompt);
+      const res = await runClaude(jobId, prompt, { agent: 'editor' });
       if (controller.signal.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
       updateJob(jobId, { sessionId: res.sessionId || null });
       loadChecklist(jobId);
@@ -547,10 +574,10 @@ export function startEdit(jobId) {
 }
 
 // ---------- cancel / retry ----------
-const controllers = new Map(); // jobId → AbortController of the running first edit
+export const controllers = new Map(); // jobId → AbortController of the running first edit
 const STAGES_START = { preparing: 4 };
 const claudeChildren = new Map(); // jobId → running Claude Code process
-const retrying = new Set(); // jobs whose cancelled run must not overwrite the queued retry
+export const retrying = new Set(); // jobs whose cancelled run must not overwrite the queued retry
 
 /** Stops a running first edit (speech-to-text or Claude). Returns false if there is nothing to stop. */
 export function cancelJob(jobId) {
@@ -558,6 +585,7 @@ export function cancelJob(jobId) {
   if (!c) return false;
   addLog(jobId, '▸ Cancelling…');
   c.abort();
+  A.cancelWait(jobId);
   const child = claudeChildren.get(jobId);
   if (child) killTree(child);
   return true;
@@ -571,10 +599,11 @@ export function retryJob(jobId) {
   const job = getJob(jobId);
   if (!job || job.version) return false; // only first edits that never finished
   // Failed jobs, or a first edit that is running right now (stuck); never a job still waiting in the queue.
-  if (!(job.status === 'error' || (job.status === 'running' && controllers.has(jobId)))) return false;
+  if (!(job.status === 'error' || (['running', 'awaiting_approval'].includes(job.status) && controllers.has(jobId)))) return false;
   if (cancelJob(jobId)) retrying.add(jobId);
-  for (const f of ['output.mp4', 'plan.json', 'asset_requests.json']) fs.rmSync(path.join(jobDir(jobId), f), { force: true });
-  updateJob(jobId, { status: 'queued', stage: 'queued', progress: 2, error: null, cancelled: false, sessionId: null, prep: null });
+  const stale = ['output.mp4', 'plan.json', 'asset_requests.json', 'story_outline.json', 'graphics_plan.json', 'sound_plan.json', 'quality_report.json', 'fix_report.json', 'brief_review.json'];
+  for (const f of stale) fs.rmSync(path.join(jobDir(jobId), f), { force: true });
+  updateJob(jobId, { status: 'queued', stage: 'queued', progress: 2, error: null, cancelled: false, sessionId: null, prep: null, pending: null, quality: null });
   addLog(jobId, '▸ Retrying…');
   startEdit(jobId);
   return true;
@@ -587,6 +616,12 @@ export function retryJob(jobId) {
 export function answerApproval(jobId, approve, selections = {}) {
   const job = getJob(jobId);
   if (!job || job.status !== 'awaiting_approval') return false;
+  // Agent team: the Director is waiting for this answer.
+  if (A.waitingFor(jobId) === 'asset_download') {
+    const chosen = Object.values(selections || {}).filter((s) => s && s !== 'skip').length;
+    return A.answerWait(jobId, 'asset_download', { approve: Boolean(approve), selections, summary: approve ? `approved, ${chosen} chosen` : 'skipped' });
+  }
+  if (A.waitingFor(jobId)) return false;
   clearTimeout(approvalTimers.get(jobId));
   approvalTimers.delete(jobId);
   const options = job.assetOptions || (job.assetRequests || []).map((request) => ({ request, candidates: [] }));
@@ -691,6 +726,11 @@ export function startRevision(jobId, message) {
     updateJob(jobId, { status: 'running' });
     advanceStage(jobId, 'planning');
     addLog(jobId, `— Revision for v${v + 1}: "${message}"`);
+    // The revision is a short run of its own: one Editor turn from a fresh budget, traced like the first edit.
+    A.startRun(jobId, 'revision', [{ id: 'revise', title: `Change the edit as you asked (v${v + 1})`, agent: 'editor' }]);
+    const turn = A.takeTurn(jobId, 'editor');
+    A.setStep(jobId, 'revise', { status: 'running' });
+    A.trace(jobId, { agent: 'editor', kind: 'turn', tool: `Editor · turn ${turn.turn || 1}/${config.agents.maxTurns}`, input: 'revise.md (your chat message is passed as untrusted data)', output: `Allowed tools: ${ALLOWED_TOOLS.join(', ')}`, status: 'ok' });
 
     try {
       const prompt = buildPrompt('revise.md', job, {
@@ -698,7 +738,7 @@ export function startRevision(jobId, message) {
         MESSAGE: message.replace(/\n+/g, ' '),
         HISTORY: history.length ? history.map((h) => `- v${h.version}: "${h.message}"`).join('\n') : '- (none)',
       });
-      const res = await runClaude(jobId, prompt);
+      const res = await runClaude(jobId, prompt, { agent: 'editor' });
       const changed = fs.existsSync(out) && fs.statSync(out).mtimeMs > before;
       const duration = changed ? await probeDuration(out) : 0;
       if (!(duration > 0)) throw new Error(res.error || 'The AI did not produce a new version. Try rephrasing your request.');
@@ -712,6 +752,8 @@ export function startRevision(jobId, message) {
       const reply = extractReply(res.result);
       fs.writeFileSync(path.join(dir, 'chat.json'), JSON.stringify([...history, { version, message, reply }], null, 2));
       addLog(jobId, `✓ Rendered v${version} (${duration.toFixed(1)}s)`);
+      A.setStep(jobId, 'revise', { status: 'done', note: `v${version}, ${duration.toFixed(1)} s` });
+      A.recordOutput(jobId, 'plan', `v${version}: ${reply.slice(0, 200)}`);
       advanceStage(jobId, 'done');
       updateJob(jobId, { status: 'done', progress: 100, version, revisions: job.revisions + 1 });
       return { reply, version };
@@ -720,6 +762,7 @@ export function startRevision(jobId, message) {
       if (fs.existsSync(path.join(dir, `plan_v${v}.json`))) fs.copyFileSync(path.join(dir, `plan_v${v}.json`), plan);
       fs.copyFileSync(cleanSource(dir, v), out);
       addLog(jobId, `✕ Revision failed: ${err.message}`);
+      A.setStep(jobId, 'revise', { status: 'failed', note: String(err.message).slice(0, 160) });
       updateJob(jobId, { status: 'done', stage: 'done', progress: 100 });
       throw err;
     }

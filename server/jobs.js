@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { JOBS_DIR } from './config.js';
+import { publicTeam } from './agents.js';
 
 export const STAGES = [
   { key: 'queued', label: 'Queued', progress: 2 },
@@ -21,6 +22,8 @@ export function normaliseOptions(raw = {}) {
   return {
     outputLength: len in OUTPUT_LENGTHS ? len : 'footage',
     allowInternet: raw.allowInternet === true || raw.allowInternet === 'true' || raw.allowInternet === '1',
+    // "Review the plan before rendering": the Director pauses after the Editor's plan for the user's approval.
+    reviewPlan: raw.reviewPlan === true || raw.reviewPlan === 'true' || raw.reviewPlan === '1',
   };
 }
 const STAGE_INDEX = Object.fromEntries(STAGES.map((s, i) => [s.key, i]));
@@ -175,6 +178,12 @@ export function publicJob(job) {
         }))
       : [],
     approvalDeadline: status === 'awaiting_approval' ? job.approvalDeadline || null : null,
+    // The agent team: the Director's plan (steps, owner, status), replans, turn budget and attributed outputs.
+    team: publicTeam(job),
+    // What the paused run is waiting for: { kind: asset_download | plan_review | transcript_confirm, risk, deadline, ... }.
+    pending: status === 'awaiting_approval' && job.pending ? job.pending : null,
+    // The Critic's quality report: { score, summary, checks: [{ aspect, status, note }], by: 'critic' }.
+    quality: job.quality || null,
     assetSources: job.assetSources || [],
     // Credits for the result screen.
     assets: (job.assets || []).map(({ id, type, query, title, provider, source_url, creator, license, license_url }) => ({

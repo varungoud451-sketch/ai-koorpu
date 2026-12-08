@@ -7,6 +7,7 @@ import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normalis
 import { receiveUpload, UploadError } from './upload.js';
 import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from './worker.js';
 import { configuredSources } from './assets.js';
+import { getTrace, answerWait, waitingFor, logApproval } from './agents.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
 import { assignCredit, recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs, getStylePrefs, clearStylePrefs } from './users.js';
@@ -341,6 +342,9 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   updateJob(job.id, { status: 'queued', options: normaliseOptions(req.body || {}), notify, baseUrl: requestBaseUrl(req), brief: notes ? { text: notes, checklist: null, review: null } : null });
   updateJob(job.id, { watermark: assignCredit(req.user.id, job.id).watermark });
   recordStartedJob(req.user.id, job.id);
+  // Sending email or WhatsApp is a medium-risk action: it needs the user's explicit consent (the Notify card ticks).
+  if (notify?.email?.enabled) logApproval({ jobId: job.id, action: 'notify_email', decision: 'consent given', detail: `email to ${maskEmail(notify.email.address)} when the edit is ready` });
+  if (notify?.whatsapp?.enabled) logApproval({ jobId: job.id, action: 'notify_whatsapp', decision: notify.whatsapp.consent ? 'consent given' : 'no consent: will not send', detail: 'WhatsApp message when the edit is ready' });
   startEdit(job.id);
   res.json({ jobId: job.id });
 });
@@ -355,6 +359,40 @@ app.post('/api/jobs/:id/cancel', withJob, (req, res) => {
 // A failed edit didn't count against the free edits, so retrying one needs a free edit left.
 app.post('/api/jobs/:id/retry', withJob, (req, res, next) => (req.job.status === 'error' ? requireQuota(req, res, next) : next()), (req, res) => {
   if (!retryJob(req.job.id)) return res.status(409).json({ error: 'This edit cannot be retried.' });
+  res.json({ ok: true });
+});
+
+// The agent trace: every tool call, approval, fallback and replan of this job (also streamed as "trace" events).
+app.get('/api/jobs/:id/trace', withJob, (req, res) => {
+  res.json({ entries: getTrace(req.job.id) });
+});
+
+// "Review the plan before rendering": { decision: 'approve' | 'change' | 'cancel', comment }.
+app.post('/api/jobs/:id/plan-review', withJob, (req, res) => {
+  const decision = ['approve', 'change', 'cancel'].includes(req.body?.decision) ? req.body.decision : null;
+  if (!decision) return res.status(400).json({ error: 'Choose approve, change or cancel.' });
+  const cleaned = cleanNote(String(req.body?.comment || '').slice(0, 600));
+  if (cleaned.error) return res.status(400).json({ error: cleaned.error });
+  const comment = cleaned.text;
+  if (decision === 'change' && !comment) return res.status(400).json({ error: 'Say what to change.' });
+  if (waitingFor(req.job.id) !== 'plan_review') return res.status(409).json({ error: 'This edit is not waiting for a plan review.' });
+  answerWait(req.job.id, 'plan_review', { decision, comment, summary: decision === 'change' ? 'changes requested' : decision === 'approve' ? 'approved' : 'cancelled' });
+  res.json({ ok: true });
+});
+
+// "Needs your input": confirm (and optionally correct) a low-confidence transcript.
+// { decision: 'confirm' | 'keep', edits: { [clipFile]: [{ s, text }] } }
+app.post('/api/jobs/:id/transcript', withJob, (req, res) => {
+  const decision = req.body?.decision === 'confirm' ? 'confirm' : 'keep';
+  if (waitingFor(req.job.id) !== 'transcript_confirm') return res.status(409).json({ error: 'This edit is not waiting for a transcript check.' });
+  const allowed = new Set((req.job.pending?.clips || []).map((c) => c.file));
+  const edits = {};
+  const raw = req.body?.edits && typeof req.body.edits === 'object' ? req.body.edits : {};
+  for (const [file, lines] of Object.entries(raw)) {
+    if (!allowed.has(file) || !Array.isArray(lines)) continue;
+    edits[file] = lines.slice(0, 400).map((l) => ({ s: Number(l?.s), text: String(l?.text ?? '').slice(0, 300) })).filter((l) => Number.isFinite(l.s));
+  }
+  answerWait(req.job.id, 'transcript_confirm', { decision, edits, summary: decision === 'confirm' ? 'confirmed by you' : 'kept as it is' });
   res.json({ ok: true });
 });
 
@@ -661,14 +699,17 @@ app.get('/api/jobs/:id/events', withJob, (req, res) => {
 
   const onLog = (entry) => send('log', entry);
   const onStatus = (job) => send('status', job);
+  const onTrace = (entry) => send('trace', entry);
   bus.on(`log:${id}`, onLog);
   bus.on(`status:${id}`, onStatus);
+  bus.on(`trace:${id}`, onTrace);
   const ping = setInterval(() => res.write(': ping\n\n'), 20000);
 
   req.on('close', () => {
     clearInterval(ping);
     bus.off(`log:${id}`, onLog);
     bus.off(`status:${id}`, onStatus);
+    bus.off(`trace:${id}`, onTrace);
   });
 });
 

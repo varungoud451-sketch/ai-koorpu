@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, RotateCcw, AlertCircle, AlertTriangle, X } from 'lucide-react';
 import { Button, Card, Label } from './ui.jsx';
 import ApprovalCard from './ApprovalCard.jsx';
+import AgentTeam from './AgentTeam.jsx';
 import { cancelJob, retryJob } from '../lib/api.js';
 
 const STALL_MS = 3 * 60 * 1000;
@@ -162,7 +163,7 @@ export function LiveLog({ logs, defaultOpen = true }) {
   );
 }
 
-export default function Progress({ job, logs, onRestart, connectionError }) {
+export default function Progress({ job, logs, trace = [], onRestart, connectionError }) {
   const failed = job?.status === 'error';
   const waiting = job?.status === 'awaiting_approval';
   const running = job?.status === 'running';
@@ -268,8 +269,14 @@ export default function Progress({ job, logs, onRestart, connectionError }) {
         </div>
       )}
 
+      {job?.team && (
+        <div className="mt-8">
+          <AgentTeam job={job} trace={trace} />
+        </div>
+      )}
+
       <div className="mt-8">
-        <LiveLog logs={logs} />
+        <LiveLog logs={logs} defaultOpen={!job?.team} />
       </div>
     </Card>
   );

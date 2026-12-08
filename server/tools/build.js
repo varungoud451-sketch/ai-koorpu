@@ -60,8 +60,15 @@ const outName = (ext) => (EXPORT ? `export/${TAG}.${ext}` : ext === 'ass' ? 'cap
 const plan = readJson('plan.json');
 const PLAN_W = num(plan.width ?? plan.style?.width, 1080);
 const PLAN_H = num(plan.height ?? plan.style?.height, 1920);
-const W = EXPORT ? num(opt('width'), PLAN_W) : PLAN_W;
-const H = EXPORT ? num(opt('height'), PLAN_H) : PLAN_H;
+// --scale F (server fallback when a full-size render fails): render smaller; pixel sizes scale with it (PX below).
+const SCALE = EXPORT ? 1 : Math.min(1, Math.max(0.25, num(opt('scale'), 1)));
+const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+const W = EXPORT ? num(opt('width'), PLAN_W) : even(PLAN_W * SCALE);
+const H = EXPORT ? num(opt('height'), PLAN_H) : even(PLAN_H * SCALE);
+// --simple-graphics (server fallback): every graphic becomes the plain title template.
+const SIMPLE_GRAPHICS = argv.includes('--simple-graphics');
+// Tests only (ignored in production): KOORPU_TEST_FAULTS=render-full,graphic:stat forces failures to prove the fallbacks.
+const FAULTS = process.env.NODE_ENV === 'production' ? [] : String(process.env.KOORPU_TEST_FAULTS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const FPS = EXPORT ? num(opt('fps'), num(plan.fps ?? plan.style?.fps, 30)) : num(plan.fps ?? plan.style?.fps, 30);
 // Pixel sizes in the plan (caption size, margins) were chosen for the plan's width: scale them to the export size.
 const PX = W / PLAN_W;
@@ -78,6 +85,32 @@ function inputFor(file, extra = []) {
     i = inputs.length - 1;
   }
   return i;
+}
+
+// ---------- graphics with fallbacks ----------
+// A graphic that cannot be built falls back to a simpler one: its own template → plain title card → solid colour card.
+// Each fallback prints a "fallback:" line that the server shows in the agent trace.
+function graphicText(src) {
+  const items = Array.isArray(src.items) ? src.items.join(' · ') : '';
+  return String(src.text || src.title || src.label || items || (src.value != null ? `${src.prefix || ''}${src.value}${src.suffix || ''}` : '') || ' ').slice(0, 60);
+}
+function safeGraphic(src, opts) {
+  const wanted = src.type === 'card' ? { ...src, template: 'title' } : src;
+  if (!SIMPLE_GRAPHICS) {
+    try {
+      if (FAULTS.includes(`graphic:${wanted.template}`)) throw new Error('test fault');
+      return buildGraphic(wanted, opts);
+    } catch (err) {
+      console.log(`fallback: graphic "${wanted.template || 'title'}" failed (${err.message}); used a simpler title card`);
+    }
+  }
+  try {
+    return buildGraphic({ template: 'title', text: graphicText(src) }, opts);
+  } catch (err) {
+    console.log(`fallback: title card failed (${err.message}); used a plain colour card`);
+    const bg = /^#?[0-9a-f]{6}$/i.test(String(opts.theme?.background || '')) ? String(opts.theme.background).replace('#', '') : '0B1220';
+    return { graph: `color=c=0x${bg}:s=${opts.W}x${opts.H}:r=${opts.FPS}:d=${r3(opts.dur)},format=yuva420p[out0]`, template: 'plain' };
+  }
 }
 
 // ---------- main timeline ----------
@@ -122,7 +155,7 @@ segments.forEach((s, n) => {
   if (s.graphic && !s.clip) {
     // A graphic shot with no camera footage (end card, title card): silent, rendered by the Graphics Engine.
     const d = Math.min(8, Math.max(0.5, num(s.duration, 2)));
-    const g = buildGraphic(s.graphic, { W, H, FPS, dur: d, font: FONT_FILE, theme: plan.graphics || {} });
+    const g = safeGraphic(s.graphic, { W, H, FPS, dur: d, font: FONT_FILE, theme: plan.graphics || {} });
     lines.push(g.graph.replace(/\[(\w+)\]/g, (_, l) => `[gs${n}_${l}]`));
     lines.push(`[gs${n}_out0]trim=duration=${r3(d)},setpts=PTS-STARTPTS,fps=${FPS},format=yuv420p${lookChain({ ...s, in: 0, out: d })}[v${n}]`);
     lines.push(`[${inputFor(`anullsrc=r=48000:cl=stereo:d=${r3(d)}`, ['-f', 'lavfi'])}:a]anull,atrim=duration=${r3(d)}[a${n}]`);
@@ -194,7 +227,7 @@ broll.forEach((br, n) => {
     chain = `${cover}${num(src.zoom, 1) > 1 ? `,scale=${Math.round(W * src.zoom)}:-2,crop=${W}:${H}` : ''}`;
   } else if (src.type === 'graphic' || src.type === 'card') {
     // Animated graphic from the Graphics Engine (a plain "card" is the engine's title template).
-    const g = buildGraphic(src.type === 'card' ? { ...src, template: 'title' } : src, { W, H, FPS, dur, font: FONT_FILE, theme: plan.graphics || {} });
+    const g = safeGraphic(src, { W, H, FPS, dur, font: FONT_FILE, theme: plan.graphics || {} });
     // The graph goes inside render.filtergraph (not on the command line, where Git Bash would rewrite its paths).
     lines.push(g.graph.replace(/\[(\w+)\]/g, (_, l) => `[g${n}_${l}]`));
     idx = `g${n}_out0`;
@@ -381,7 +414,10 @@ console.log('Timeline (output seconds):');
 for (const x of timeline.slice(0, 200)) console.log(`  ${x.outStart.toFixed(2)}-${x.outEnd.toFixed(2)}  ${x.clip} ${x.in}-${x.out}${x.seg.note ? `  (${x.seg.note})` : ''}`);
 fs.writeFileSync(path.join(cwd, 'timeline.json'), JSON.stringify({ total, segments: timeline.map(({ seg, ...x }) => x) }, null, 2));
 
-if (process.argv.includes('--render')) {
+if (process.argv.includes('--render') && process.env.KOORPU_NO_RENDER === '1') {
+  console.log('Not rendering: in the agent team the Director renders the video. plan.json, captions.ass and timeline.json are ready.');
+} else if (process.argv.includes('--render')) {
+  if (FAULTS.includes('render-full') && SCALE === 1) die('test fault: full-size render failed');
   const ffmpeg = process.env.KOORPU_FFMPEG || 'ffmpeg';
   console.log('Rendering output.mp4…');
   const res = spawnSync(ffmpeg, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });

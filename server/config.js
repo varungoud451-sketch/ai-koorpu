@@ -15,6 +15,10 @@ export const PROMPTS_DIR = path.join(ROOT, 'prompts');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
 
 const MB = 1024 * 1024;
+function intEnv(name, d, min, max) {
+  const n = Number.parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
+}
 const isWin = process.platform === 'win32';
 export const isProduction = process.env.NODE_ENV === 'production';
 
@@ -95,7 +99,25 @@ export const config = {
     '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
   ])),
   fontsDir: process.env.FONTS_DIR || (isWin ? 'C:/Windows/Fonts' : '/usr/share/fonts'),
-  approvalTimeoutMs: 10 * 60 * 1000,
+  approvalTimeoutMs: (Number(process.env.APPROVAL_TIMEOUT_MIN) || 10) * 60 * 1000,
+  // The agent team (server/agents.js). AGENT_MODE=single runs the older one-agent editor instead.
+  agentMode: /^single$/i.test(process.env.AGENT_MODE || '') ? 'single' : 'team',
+  agents: {
+    maxTurns: intEnv('AGENT_MAX_TURNS', 12, 1, 50),
+    maxTurnsPerAgent: intEnv('AGENT_MAX_TURNS_PER_AGENT', 2, 1, 10),
+    criticFixPasses: intEnv('CRITIC_FIX_PASSES', 1, 0, 3),
+    // Speech-to-text quality (0–1) below which the user is asked to confirm the transcript ("Needs your input").
+    transcriptConfirmBelow: Math.min(1, Math.max(0, Number(process.env.TRANSCRIPT_CONFIRM_BELOW ?? 0.55))),
+  },
+  // Public demo limits (PUBLIC_DEMO=true): small uploads, short videos, per-IP rate limits and a daily job cap.
+  publicDemo: /^(1|true|yes|on)$/i.test(process.env.PUBLIC_DEMO || ''),
+  demoLimits: {
+    maxUploadBytes: intEnv('DEMO_MAX_UPLOAD_MB', 100, 1, 2048) * MB,
+    maxVideoSeconds: intEnv('DEMO_MAX_VIDEO_SECONDS', 90, 5, 3600),
+    jobsPerIpPerDay: intEnv('DEMO_JOBS_PER_IP_PER_DAY', 3, 1, 1000),
+    jobsPerDay: intEnv('DEMO_JOBS_PER_DAY', 40, 1, 100000),
+    requestsPerIpPerMinute: intEnv('DEMO_REQUESTS_PER_IP_PER_MINUTE', 120, 10, 10000),
+  },
   // Stock sources the server may search when the user approves internet assets.
   assetKeys: {
     pexels: process.env.PEXELS_API_KEY || '',
