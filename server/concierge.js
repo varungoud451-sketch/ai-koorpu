@@ -399,6 +399,39 @@ export async function handleWebhook(body) {
   return results;
 }
 
+// ---------- Welcome message, sent as soon as a number is saved ----------
+// Business-started chats need an approved template (free text only works after the user writes to us), so the
+// welcome is the welcome template; inside the 24-hour window it is a friendly free-form text instead.
+// Never throws. Returns { sent, dryRun?, why }.
+export async function sendWelcome(userId) {
+  try {
+    const wa = getWhatsApp(userId);
+    if (!wa.phone_e164 || !wa.whatsapp_opt_in) return { sent: false, why: 'no number with consent' };
+    if (!whatsappProvider.configured) return { sent: false, why: 'WhatsApp is not connected on this server yet' };
+    const inside = insideWindow(wa);
+    const tpl = whatsappSettings.welcomeTemplate;
+    if (!inside && (!tpl || tpl === 'off')) return { sent: false, why: 'no welcome template set' };
+    if (!allow('outbound', wa.phone_e164, LIMITS.outboundPerHour)) return { sent: false, why: 'too many messages to this number in the last hour' };
+    const r = inside
+      ? await whatsappProvider.send({ to: wa.phone_e164, text: 'Welcome to AI Koorpu 👋 You will get your edit updates here. Reply "help" to see what you can send.' })
+      : await whatsappProvider.sendTemplate({ to: wa.phone_e164, name: tpl, lang: whatsappSettings.welcomeLang });
+    const how = inside ? 'free-form text (inside the 24-hour window)' : `approved template "${tpl}"`;
+    lane(null, 'Welcome → WhatsApp', `to ${maskPhone(wa.phone_e164)} · ${how}`, r?.dryRun ? 'dry run (printed, not sent)' : 'sent');
+    return { sent: true, dryRun: Boolean(r?.dryRun), why: how };
+  } catch (err) {
+    const code = String(err?.code || err?.message || 'error').slice(0, 60);
+    console.warn(`[whatsapp] welcome failed: ${code}`);
+    // Meta error codes the owner can act on.
+    const hint = {
+      wa_190: 'the WhatsApp access token has expired',
+      wa_131030: 'this number is not on the allowed list of the Meta test number',
+      wa_133010: 'the WhatsApp sender number is not registered yet',
+      wa_132001: 'the welcome template does not exist in this language',
+    }[code];
+    return { sent: false, why: hint || `WhatsApp send failed (${code})` };
+  }
+}
+
 // ---------- "Send test notification" ----------
 export async function sendTest(userId, kind) {
   if (kind === 'approval') {

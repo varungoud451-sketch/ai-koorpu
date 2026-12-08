@@ -36,7 +36,7 @@ import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMod
 import { listPurchases, quotaFor, deleteUser, getUser } from './users.js';
 import { removeUserMusic } from './music.js';
 import { removeUserSkills } from './skills.js';
-import { verifySignature, handleWebhook, sendTest, conciergeStatus, forgetNumber } from './concierge.js';
+import { verifySignature, handleWebhook, sendTest, sendWelcome, conciergeStatus, forgetNumber } from './concierge.js';
 import { whatsappSettings } from './notify/providers/whatsapp.js';
 import { getWhatsApp, setWhatsApp, removeWhatsApp, setWaOnboarded } from './users.js';
 import { isE164, normalisePhone, maskPhone } from './notify/validate.js';
@@ -277,13 +277,14 @@ const waView = (userId) => {
 };
 const googleOnly = (req, res, next) => (req.user?.kind === 'google' ? next() : res.status(403).json({ error: 'WhatsApp updates need a Google account.' }));
 app.get('/api/settings/whatsapp', googleOnly, (req, res) => res.json(waView(req.user.id)));
-app.put('/api/settings/whatsapp', googleOnly, (req, res) => {
+app.put('/api/settings/whatsapp', googleOnly, async (req, res) => {
   const phone = normalisePhone(req.body?.phone);
   if (!isE164(phone)) return res.status(400).json({ error: 'Please enter your WhatsApp number with country code, e.g. +91 98765 43210.' });
   if (req.body?.consent !== true) return res.status(400).json({ error: 'Please tick the box to agree to WhatsApp messages about your edits.' });
   setWhatsApp(req.user.id, { phone, consent: true });
   logApproval({ action: 'notify_whatsapp', decision: 'consent given', detail: `WhatsApp updates to ${maskPhone(phone)}` });
-  res.json(waView(req.user.id));
+  const welcome = await sendWelcome(req.user.id); // first message straight to their WhatsApp
+  res.json({ ...waView(req.user.id), welcome });
 });
 app.delete('/api/settings/whatsapp', googleOnly, (req, res) => {
   forgetNumber(getWhatsApp(req.user.id).phone_e164);

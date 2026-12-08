@@ -41,9 +41,24 @@ function PhoneForm({ onSaved, submitLabel = 'Save number' }) {
   );
 }
 
+function WelcomeNote({ welcome }) {
+  if (!welcome) return null;
+  return welcome.sent ? (
+    <p role="status" className="mb-3 flex items-start gap-2 rounded-[12px] bg-[#E7F7EE] px-3.5 py-2.5 text-[13px] font-medium text-[#0F6B3A]">
+      <Check size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+      {welcome.dryRun ? 'Welcome message printed in the server window (dry run).' : 'Welcome message sent. Check your WhatsApp.'}
+    </p>
+  ) : (
+    <p role="status" className="mb-3 rounded-[12px] bg-[#FFF4E5] px-3.5 py-2.5 text-[13px] text-[#9A5B00]">
+      Couldn’t send the welcome message: {welcome.why}. Your number is saved.
+    </p>
+  );
+}
+
 function ChatStep({ wa }) {
   return (
     <div className="rounded-[14px] border border-[#BFE8CF] bg-[#F1FBF5] p-4">
+      <WelcomeNote welcome={wa.welcome} />
       <p className="text-[14px] font-medium text-ink">Last step: say “Hi” to us on WhatsApp</p>
       <p className="mt-1 text-[13px] leading-relaxed text-muted">
         Tap the button, then press send on the “Hi” message. That verifies {wa.phone} and lets us message you about your edits.
@@ -131,6 +146,7 @@ export function WhatsAppSettingsCard({ guest }) {
             )}
           </div>
           {wa.optIn && !wa.verified && <ChatStep wa={wa} />}
+          {wa.verified && <WelcomeNote welcome={wa.welcome} />}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setEditing(true)} className="h-10 rounded-[11px] border border-line px-4 text-[13px] font-medium text-ink">Change number</button>
             <button type="button" onClick={async () => setWa(await removeWhatsApp())} className="h-10 rounded-[11px] border border-line px-4 text-[13px] font-medium text-danger">Remove number</button>

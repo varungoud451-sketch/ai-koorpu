@@ -18,6 +18,10 @@ export const whatsappSettings = {
   displayNumber: env('WHATSAPP_DISPLAY_NUMBER').replace(/[^\d]/g, ''), // digits only, for wa.me links
   template: env('WHATSAPP_TEMPLATE_EDIT_READY'), // approved template name (optional)
   templateLang: env('WHATSAPP_TEMPLATE_LANG') || 'en',
+  // Welcome sent the moment a number is saved. "hello_world" is pre-approved on every WhatsApp Business account
+  // (including Meta's free test number), so it works before any custom template is approved. "off" disables it.
+  welcomeTemplate: env('WHATSAPP_TEMPLATE_WELCOME') || 'hello_world',
+  welcomeLang: env('WHATSAPP_TEMPLATE_WELCOME_LANG') || 'en_US',
 };
 
 const digits = (to) => String(to).replace(/[^\d]/g, '');

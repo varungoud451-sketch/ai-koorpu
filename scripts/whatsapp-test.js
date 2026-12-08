@@ -71,6 +71,17 @@ users.setWhatsApp(alice.id, { phone: PHONE, consent: true });
 let wa = users.getWhatsApp(alice.id);
 check(wa.phone_e164 === PHONE && wa.whatsapp_opt_in && wa.consent_at && !wa.whatsapp_verified, 'saving the number stores phone, opt-in and consent time, unverified');
 
+// Welcome straight after saving: the pre-approved hello_world template (no "Hi" needed first).
+const w0 = dryRunLog.length;
+const welcome = await C.sendWelcome(alice.id);
+check(welcome.sent && dryRunLog.length === w0 + 1 && last().type === 'template' && last().template.name === 'hello_world' && last().template.language.code === 'en_US' && last().to === PHONE.slice(1),
+  'saving a number sends the welcome template (hello_world, en_US) to that number at once', JSON.stringify(welcome));
+const bob0 = users.upsertGoogleUser({ sub: 'wa-nowelcome', email: 'nw@example.com', name: 'NW', picture: '' });
+users.setWhatsApp(bob0.id, { phone: '+919800000001', consent: false });
+const w1 = dryRunLog.length;
+check(!(await C.sendWelcome(bob0.id)).sent && dryRunLog.length === w1, 'no welcome is sent without consent');
+users.removeWhatsApp(bob0.id);
+
 const before = dryRunLog.length;
 let r = await C.deliver(alice.id, null, { kind: 'test', text: 'hello' });
 check(r.channel !== 'whatsapp' && dryRunLog.length === before, 'nothing is sent before the first "Hi" (no 24-hour window yet)', JSON.stringify(r));
