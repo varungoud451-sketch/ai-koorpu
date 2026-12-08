@@ -31,7 +31,7 @@ export default function StudioPage({ me, refreshMe }) {
   const [chatBusy, setChatBusy] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(false);
-  const [options, setOptions] = useState({ outputLength: 'footage', allowInternet: false });
+  const [options, setOptions] = useState({ outputLength: 'footage', allowInternet: false, reviewPlan: false });
   const [sources, setSources] = useState(null);
   const [notify, setNotify] = useState(DEFAULT_PREFS);
   const [notifyMeta, setNotifyMeta] = useState({ accountEmail: '', guest: false, whatsappReady: null });

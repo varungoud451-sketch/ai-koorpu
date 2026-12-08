@@ -8,7 +8,7 @@ export const isEmail = (v) => String(v ?? '').trim().length <= 254 && /^[^\s@<>(
 export const normalisePhone = (v) => String(v ?? '').replace(/[\s()-]/g, '');
 export const isE164 = (v) => /^\+[1-9]\d{7,14}$/.test(normalisePhone(v));
 
-export const DEFAULT_PREFS = { email: { enabled: true, address: '' }, whatsapp: { enabled: false, phone: '+91 ', consent: false } };
+export const DEFAULT_PREFS = { email: { enabled: false, address: '' }, whatsapp: { enabled: false, phone: '+91 ', consent: false } };
 
 /** Field errors for the current choices, or {} when they can be sent. */
 export function prefsErrors(p) {

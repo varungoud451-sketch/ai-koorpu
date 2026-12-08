@@ -246,6 +246,15 @@ try {
   const j = await s.waitJob(id, ended);
   check(j.status === 'done' && j.team.turns.perAgent.graphics === 1 && j.team.plan.find((st) => st.id === 'graphics')?.status === 'failed', 'per-agent limit 1: a failed agent gets no second turn', JSON.stringify(j.team.turns));
   check(j.team.fixPasses.max === 0 && j.team.plan.find((st) => st.id === 'fix')?.status === 'skipped', 'CRITIC_FIX_PASSES=0 turns the fix pass off');
+
+  // Delete my account: a high-risk action that needs the typed word DELETE, and is logged.
+  let r = await s.call('DELETE', '/api/account', { confirm: 'delete' });
+  check(r.status === 400, 'deleting the account without typing DELETE is refused');
+  r = await s.call('DELETE', '/api/account', { confirm: 'DELETE' });
+  check(r.status === 200 && !fs.existsSync(path.join(s.data, 'jobs', id)), 'typing DELETE removes the account and its job folders', JSON.stringify(r.body));
+  check((await s.call('GET', '/api/jobs')).status === 401, 'the deleted account is signed out');
+  const audit = fs.readFileSync(path.join(s.data, 'approvals.log'), 'utf8');
+  check(/delete_account\s+risk=high\s+decision=rejected/.test(audit) && /delete_account\s+risk=high\s+decision=approved/.test(audit), 'both the refusal and the deletion are in approvals.log as high risk');
 } finally {
   s.stop();
 }

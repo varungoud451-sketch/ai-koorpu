@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import { config, WEB_DIST, authEnabled, isProduction, demoMode, googleConfigured } from './config.js';
-import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normaliseOptions } from './jobs.js';
+import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normaliseOptions, forgetJob } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
 import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from './worker.js';
 import { configuredSources } from './assets.js';
@@ -31,7 +31,9 @@ import { recordSignup, waitlistLimited, WAITLIST_PLANS, sheetsMode, syncSignups 
 import { publicShowcase, showcaseFile } from './showcase.js';
 import { publicProducts, PLAN_LABELS } from './products.js';
 import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMode, PaymentError } from './payments.js';
-import { listPurchases, quotaFor } from './users.js';
+import { listPurchases, quotaFor, deleteUser, getUser } from './users.js';
+import { removeUserMusic } from './music.js';
+import { removeUserSkills } from './skills.js';
 import { createUpiOrder, claimUpiPayment, listUpiClaims, listAllClaims, reviewByToken, decideByToken, decide, isPaymentsAdmin } from './upi.js';
 
 const app = express();
@@ -189,6 +191,37 @@ app.get('/api/settings/style', (req, res) => {
 app.delete('/api/settings/style', (req, res) => {
   clearStylePrefs(req.user.id);
   res.json({ prefs: [] });
+});
+
+// Delete my account: HIGH risk. Needs { confirm: 'DELETE' } typed by the user; refused while an edit is working.
+// Removes the account record, every job folder (uploads + results), the music library and Style Skills.
+app.delete('/api/account', (req, res) => {
+  const u = req.user;
+  if (!u || u.id === 'local') return res.status(400).json({ error: 'There is no account to delete when sign-in is off.' });
+  if (req.body?.confirm !== 'DELETE') {
+    logApproval({ action: 'delete_account', decision: 'rejected', detail: 'confirmation not typed' });
+    return res.status(400).json({ error: 'Type DELETE to confirm.' });
+  }
+  const record = getUser(u.id);
+  const jobIds = record?.jobs || [];
+  if (jobIds.some((id) => ['running', 'queued', 'awaiting_approval'].includes(getJob(id)?.status))) {
+    return res.status(409).json({ error: 'An edit is still working. Cancel it or wait for it to finish, then try again.' });
+  }
+  for (const id of jobIds) {
+    if (getJob(id)?.owner && getJob(id).owner !== u.id) continue;
+    try {
+      fs.rmSync(jobDir(id), { recursive: true, force: true });
+    } catch {
+      /* already gone */
+    }
+    forgetJob(id);
+  }
+  removeUserMusic(u.id);
+  removeUserSkills(u.id);
+  deleteUser(u.id);
+  logApproval({ action: 'delete_account', decision: 'approved', detail: `${u.kind || 'user'} account, ${jobIds.length} job folders removed` });
+  res.set('Set-Cookie', `koorpu_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${isProduction ? '; Secure' : ''}`);
+  res.json({ ok: true, removedJobs: jobIds.length });
 });
 
 app.get('/api/settings/notifications', (req, res) => {

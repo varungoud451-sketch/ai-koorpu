@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Globe, Ruler } from 'lucide-react';
+import { Globe, Ruler, ClipboardCheck } from 'lucide-react';
 import { Card } from './ui.jsx';
 
 export const LENGTHS = [
@@ -63,6 +63,8 @@ export default function EditOptions({ options, onChange, sources }) {
   const lenId = useId();
   const netId = useId();
   const netDesc = useId();
+  const revId = useId();
+  const revDesc = useId();
   const hint = LENGTHS.find((l) => l.value === options.outputLength)?.hint;
   return (
     <Card className="grid gap-8 p-5 sm:p-8 lg:grid-cols-[1.2fr_1fr] lg:gap-10">
@@ -85,7 +87,7 @@ export default function EditOptions({ options, onChange, sources }) {
               <h3 id={netId} className="text-[15px] font-semibold text-ink">Let AI Koorpu find photos and videos online</h3>
             </div>
             <p id={netDesc} className="mt-2 text-[13px] leading-relaxed text-muted">
-              You pick from real thumbnails before anything is downloaded. Only openly licensed media (public domain, CC0, CC BY, CC BY-SA) is used, with credits.
+              Medium risk: downloads need your approval. You pick from real thumbnails before anything is downloaded. Only openly licensed media (public domain, CC0, CC BY, CC BY-SA) is used, with credits.
             </p>
           </div>
           <Toggle checked={options.allowInternet} onChange={(v) => onChange({ ...options, allowInternet: v })} labelledBy={netId} describedBy={netDesc} />
@@ -93,6 +95,18 @@ export default function EditOptions({ options, onChange, sources }) {
         {options.allowInternet && sources?.length > 0 && (
           <p className="mt-3 animate-fade-in text-[12px] leading-relaxed text-muted">Searches: {sources.join(', ')}.</p>
         )}
+        <div className="mt-6 flex items-start justify-between gap-4 border-t border-line pt-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <ClipboardCheck size={16} strokeWidth={1.75} className="text-muted" aria-hidden="true" />
+              <h3 id={revId} className="text-[15px] font-semibold text-ink">Review the plan before rendering</h3>
+            </div>
+            <p id={revDesc} className="mt-2 text-[13px] leading-relaxed text-muted">
+              The agent team pauses after planning so you can approve it, ask for a change, or cancel before anything is rendered.
+            </p>
+          </div>
+          <Toggle checked={Boolean(options.reviewPlan)} onChange={(v) => onChange({ ...options, reviewPlan: v })} labelledBy={revId} describedBy={revDesc} />
+        </div>
       </div>
     </Card>
   );

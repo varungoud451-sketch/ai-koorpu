@@ -34,6 +34,8 @@ export class SkillError extends Error {
 
 const userKey = (userId) => crypto.createHash('sha256').update(String(userId)).digest('hex').slice(0, 24);
 const userDir = (userId) => path.join(SKILLS_DIR, userKey(userId));
+/** Deletes the user's trained Style Skills (account deletion). */
+export const removeUserSkills = (userId) => fs.rmSync(userDir(userId), { recursive: true, force: true });
 const indexFile = (userId) => path.join(userDir(userId), 'skills.json');
 export const skillDir = (userId, id) => path.join(userDir(userId), id);
 const validId = (id) => /^[a-f0-9]{12}$/.test(String(id));

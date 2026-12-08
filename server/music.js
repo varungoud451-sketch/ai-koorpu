@@ -43,6 +43,8 @@ const ffprobe = () => config.ffprobePath || 'ffprobe';
 const userKey = (userId) => crypto.createHash('sha256').update(String(userId)).digest('hex').slice(0, 24);
 const userDir = (userId) => path.join(MUSIC_DIR, userKey(userId));
 const indexFile = (userId) => path.join(userDir(userId), 'tracks.json');
+/** Deletes the user's whole music library (account deletion). */
+export const removeUserMusic = (userId) => fs.rmSync(userDir(userId), { recursive: true, force: true });
 const validId = (id) => /^[a-f0-9]{16}$/.test(String(id));
 
 function readIndex(userId) {

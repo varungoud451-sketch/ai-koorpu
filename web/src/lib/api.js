@@ -21,6 +21,8 @@ async function request(method, url, body) {
 
 export const getMe = () => request('GET', '/api/me');
 export const signOut = () => request('POST', '/auth/logout');
+/** High-risk action: the server needs the typed word DELETE. */
+export const deleteAccount = (confirm) => request('DELETE', '/api/account', { confirm });
 export const guestSignIn = (next) => request('POST', '/auth/guest', { next });
 export const listJobs = () => request('GET', '/api/jobs');
 export const createDraft = () => request('POST', '/api/drafts');

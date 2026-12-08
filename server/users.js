@@ -43,6 +43,15 @@ export function createGuestUser(randomId) {
   return users[id];
 }
 
+/** Removes the account record (high-risk action: the route asks for a typed confirmation). Returns the old record. */
+export function deleteUser(userId) {
+  const u = users[userId];
+  if (!u) return null;
+  delete users[userId];
+  save();
+  return u;
+}
+
 /** The user's recent edits that still exist on disk, newest first. */
 export function listUserJobs(userId) {
   const u = users[userId];
@@ -194,7 +203,7 @@ export function getNotifyPrefs(userId) {
   const saved = u?.notify;
   const accountEmail = u?.kind === 'google' ? u.email || '' : '';
   return {
-    email: { enabled: saved?.email?.enabled ?? true, address: saved?.email?.address || accountEmail },
+    email: { enabled: saved?.email?.enabled ?? false, address: saved?.email?.address || accountEmail },
     whatsapp: { enabled: false, phone: '', consent: false, consentAt: null, ...(saved?.whatsapp || {}) },
   };
 }

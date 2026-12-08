@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Film, Plus, LogOut, Clock } from 'lucide-react';
+import { Film, Plus, LogOut, Clock, Trash2, Loader2 } from 'lucide-react';
 import { Card, Label } from '../components/ui.jsx';
 import { Avatar } from '../components/Nav.jsx';
 import { Link, navigate, queryParam, useLocation } from '../lib/router.jsx';
-import { setDemoPlan, clearStyleMemory, getBilling, getNotifySettings, getStyleMemory, listJobs, saveNotifySettings, signOut } from '../lib/api.js';
+import { setDemoPlan, clearStyleMemory, getBilling, getNotifySettings, getStyleMemory, listJobs, saveNotifySettings, signOut, deleteAccount } from '../lib/api.js';
+import { RiskLabel } from '../components/PendingCards.jsx';
 import { NotifyFields, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import { JOB_KEY } from './StudioPage.jsx';
 
@@ -295,6 +296,57 @@ function DemoPlanCard({ me, refreshMe }) {
 }
 const PLAN_NAMES = { free: 'Free', pro: 'Pro', creator: 'Creator' };
 
+/** Delete my account: a HIGH-risk action, so it needs the word DELETE typed out. Logged on the server. */
+function DeleteAccountCard({ guest }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await deleteAccount(typed.trim());
+      localStorage.removeItem(JOB_KEY);
+      window.location.href = '/';
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Card className="border-[#F2C4BE] p-6 sm:p-8" data-testid="delete-account">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-[13px] font-semibold tracking-[0.06em] text-danger uppercase">Delete my account</h2>
+        <RiskLabel risk="high" />
+      </div>
+      <p className="mt-3 text-[14px] leading-relaxed text-muted">
+        Removes your account{guest ? '' : ', your edit history, uploads and results, your music library and your Style Skills'} straight away. This cannot be undone.
+        {!guest && ' Your row in our sign-up list is removed when you email us.'}
+      </p>
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="mt-4 inline-flex h-11 items-center gap-2 rounded-[12px] border border-[#F2C4BE] px-5 text-[14px] font-medium text-danger hover:bg-[#FDECEA]">
+          <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" /> Delete my account…
+        </button>
+      ) : (
+        <div className="mt-4 rounded-[14px] bg-[#FDECEA]/60 p-4">
+          <label htmlFor="confirm-delete" className="block text-[14px] font-medium text-ink">Type <b className="font-mono">DELETE</b> to confirm</label>
+          <input id="confirm-delete" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false}
+            className="mt-2 w-full max-w-[260px] rounded-[10px] border border-line bg-white px-3 py-2 font-mono text-[14px] text-ink outline-none focus:border-danger" />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={go} disabled={busy || typed.trim() !== 'DELETE'}
+              className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-danger px-5 text-[14px] font-medium text-white disabled:opacity-40">
+              {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />} Delete forever
+            </button>
+            <button type="button" onClick={() => { setOpen(false); setTyped(''); setError(''); }} disabled={busy} className="btn-secondary inline-flex h-11 items-center rounded-[12px] px-5 text-[14px] font-medium">Keep my account</button>
+          </div>
+          {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function SettingsPage({ me, refreshMe }) {
   const user = me?.user;
   const guest = user?.kind === 'guest';
@@ -352,6 +404,7 @@ export function SettingsPage({ me, refreshMe }) {
               <LogOut size={16} strokeWidth={1.75} aria-hidden="true" /> Sign out
             </button>
           )}
+          {user && <DeleteAccountCard guest={guest} />}
         </div>
         )}
       </div>
