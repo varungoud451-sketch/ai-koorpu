@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, authRequired, demoMode, googleConfigured, isProduction, DATA_DIR } from './config.js';
 import { recordSignup } from './signups.js';
-import { upsertGoogleUser, createGuestUser, getUser, LOCAL_USER, quotaFor } from './users.js';
+import { upsertGoogleUser, createGuestUser, getUser, LOCAL_USER, quotaFor, getWhatsApp } from './users.js';
 import { planOf, realPlanOf, featuresFor, entitlementsFor } from './plans.js';
 import { PLAN_LABELS } from './products.js';
 
@@ -171,6 +171,8 @@ export function authRoutes(app) {
       entitlements: entitlementsFor(req.user),
       realPlan: realPlanOf(req.user),
       viewAs: demoMode && req.user?.viewAs ? req.user.viewAs : null,
+      // Show the "Get updates on WhatsApp" step once, after the first Google sign-in (until saved or skipped).
+      whatsappOnboarding: req.user?.kind === 'google' && !getWhatsApp(req.user.id).wa_onboarded,
     });
   });
 

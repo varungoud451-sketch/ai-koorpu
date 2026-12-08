@@ -89,7 +89,7 @@ function buildPrompt(file, job, extra = {}) {
 
 // ---------- spawn claude ----------
 // Environment variables the agent processes never see (only ANTHROPIC_API_KEY is passed through).
-export const AGENT_HIDDEN_ENV = /SECRET|PASS(WORD)?$|_PASS|TOKEN|WEBHOOK|API_KEY|ACCESS_KEY|KEY_ID|CLIENT_ID|SMTP_|RAZORPAY|UPI_ID|ADMIN_EMAILS|PAYMENTS_EMAIL/i;
+export const AGENT_HIDDEN_ENV = /SECRET|PASS(WORD)?$|_PASS|TOKEN|WEBHOOK|API_KEY|ACCESS_KEY|KEY_ID|CLIENT_ID|SMTP_|RAZORPAY|UPI_ID|ADMIN_EMAILS|PAYMENTS_EMAIL|WHATSAPP/i;
 
 export function childEnv(extra = {}) {
   const env = { ...process.env };

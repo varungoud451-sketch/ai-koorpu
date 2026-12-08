@@ -15,8 +15,22 @@ try {
 
 function save() {
   const tmp = `${FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(users, null, 2));
-  fs.renameSync(tmp, FILE); // atomic replace, so a crash never leaves a half-written file
+  const data = JSON.stringify(users, null, 2);
+  fs.writeFileSync(tmp, data);
+  // Atomic replace, so a crash never leaves a half-written file. On Windows (OneDrive, antivirus) the rename can
+  // briefly fail with EPERM/EBUSY: retry, then fall back to a direct write.
+  for (let i = 0; i < 5; i++) {
+    try {
+      fs.renameSync(tmp, FILE);
+      return;
+    } catch (err) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+      const until = Date.now() + 20 * (i + 1);
+      while (Date.now() < until) { /* short wait */ }
+    }
+  }
+  fs.writeFileSync(FILE, data);
+  fs.rmSync(tmp, { force: true });
 }
 
 // Used when Google login is not configured (running on your own computer): one local user, no limit.
@@ -243,4 +257,70 @@ export function clearStylePrefs(userId) {
     delete u.stylePrefs;
     save();
   }
+}
+
+// ---------- WhatsApp Concierge: the user's own number (Settings → Notifications, onboarding after first sign-in) ----------
+// Fields on the user record: phone_e164, whatsapp_opt_in, consent_at, whatsapp_verified (true once a message from that
+// number reaches the webhook), last_inbound_at (for the 24-hour window), wa_onboarded ('done' | 'skipped').
+const WA_FIELDS = ['phone_e164', 'whatsapp_opt_in', 'consent_at', 'whatsapp_verified', 'last_inbound_at'];
+
+export function getWhatsApp(userId) {
+  const u = users[userId];
+  return {
+    phone_e164: u?.phone_e164 || '',
+    whatsapp_opt_in: Boolean(u?.whatsapp_opt_in),
+    consent_at: u?.consent_at || null,
+    whatsapp_verified: Boolean(u?.whatsapp_verified),
+    last_inbound_at: u?.last_inbound_at || null,
+    wa_onboarded: u?.wa_onboarded || null,
+  };
+}
+
+/** Saves a (validated) number with consent. A new number starts unverified until its first "Hi". */
+export function setWhatsApp(userId, { phone, consent }) {
+  const u = users[userId];
+  if (!u) return null;
+  if (u.phone_e164 !== phone) Object.assign(u, { whatsapp_verified: false, last_inbound_at: null });
+  Object.assign(u, { phone_e164: phone, whatsapp_opt_in: Boolean(consent), consent_at: consent ? Date.now() : null, wa_onboarded: 'done' });
+  save();
+  return getWhatsApp(userId);
+}
+
+/** Removes the number and every WhatsApp field. */
+export function removeWhatsApp(userId) {
+  const u = users[userId];
+  if (!u) return null;
+  for (const k of WA_FIELDS) delete u[k];
+  save();
+  return getWhatsApp(userId);
+}
+
+export function setWaOnboarded(userId, value) {
+  const u = users[userId];
+  if (!u) return;
+  u.wa_onboarded = value;
+  save();
+}
+
+/** STOP by message: turns off opt-in (the number stays so the user can see it in Settings). */
+export function optOutWhatsApp(userId) {
+  const u = users[userId];
+  if (!u) return;
+  u.whatsapp_opt_in = false;
+  save();
+}
+
+/** The account that saved this number (most recent consent wins if two did). */
+export function findUserByPhone(phone) {
+  return Object.values(users)
+    .filter((u) => u.phone_e164 && u.phone_e164 === phone)
+    .sort((a, b) => (b.consent_at || 0) - (a.consent_at || 0))[0] || null;
+}
+
+/** A message from this number reached the webhook: verified, and the 24-hour window starts now. */
+export function recordInbound(userId, at = Date.now()) {
+  const u = users[userId];
+  if (!u) return;
+  Object.assign(u, { whatsapp_verified: true, last_inbound_at: at });
+  save();
 }

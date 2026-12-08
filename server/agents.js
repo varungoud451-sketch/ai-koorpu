@@ -27,6 +27,7 @@ export const AGENTS = {
   editor: { name: 'Editor', does: 'Assembles every agent\'s work into one edit plan, and applies the Critic\'s fix.' },
   critic: { name: 'Critic', does: 'Checks the finished video against the reference and your notes.' },
   user: { name: 'You', does: 'Approves risky actions and answers questions.' },
+  whatsapp: { name: 'WhatsApp Concierge', does: 'Tells you on WhatsApp when the edit is ready, failed or needs approval, and takes your replies.' },
 };
 
 // What each agent produces (shown with its author in the Agent team panel and on the result screen).
@@ -315,11 +316,11 @@ export function toolResultSummary(content) {
 const AUDIT_FILE = path.join(DATA_DIR, 'approvals.log');
 
 /** Logs an approval or rejection: in the job's trace (when there is a job) and in approvals.log. */
-export function logApproval({ jobId = null, action, decision, by = 'user', detail = '' }) {
+export function logApproval({ jobId = null, action, decision, by = 'user', detail = '', channel = 'web' }) {
   const risk = riskOf(action);
-  if (jobId) trace(jobId, { agent: 'user', kind: 'approval', tool: `Approval: ${action.replace(/_/g, ' ')}`, input: `${risk} risk · ${detail}`.trim(), output: `Decision: ${decision} (by ${by})`, status: decision === 'rejected' || decision === 'timed out' ? 'error' : 'ok', risk });
+  if (jobId) trace(jobId, { agent: 'user', kind: 'approval', tool: `Approval: ${action.replace(/_/g, ' ')}`, input: `${risk} risk · ${detail}`.trim(), output: `Decision: ${decision} (by ${by}, channel ${channel})`, channel, status: decision === 'rejected' || decision === 'timed out' ? 'error' : 'ok', risk });
   try {
-    fs.appendFileSync(AUDIT_FILE, `${new Date().toISOString()}  ${action}  risk=${risk}  decision=${decision}  by=${by}${jobId ? `  job=${jobId}` : ''}${detail ? `  ${clip(detail, 160)}` : ''}\n`);
+    fs.appendFileSync(AUDIT_FILE, `${new Date().toISOString()}  ${action}  risk=${risk}  decision=${decision}  by=${by}  channel=${channel}${jobId ? `  job=${jobId}` : ''}${detail ? `  ${clip(detail, 160)}` : ''}\n`);
   } catch {
     /* audit log is best effort */
   }
@@ -340,8 +341,8 @@ export function waitForUser(jobId, kind, payload, { timeoutMs = config.approvalT
     const id = trace(jobId, { agent: 'user', kind: kind === 'transcript_confirm' ? 'input' : 'approval', tool: kind === 'transcript_confirm' ? 'Needs your input' : 'Approval needed', input: `${kind.replace(/_/g, ' ')} · ${risk} risk`, status: 'running', risk });
     const timer = setTimeout(() => {
       waits.delete(jobId);
-      traceEnd(jobId, id, { status: 'error', output: 'Observed: no answer in time' });
-      logApproval({ jobId, action: kind, decision: 'timed out', by: 'timer' });
+      traceEnd(jobId, id, { status: 'error', output: `Observed: no answer in time · safe default applied: ${onTimeout?.summary || 'skip'}` });
+      logApproval({ jobId, action: kind, decision: 'timed out', by: 'timer', detail: `safe default: ${onTimeout?.summary || 'skip'}` });
       updateJob(jobId, { status: 'running', pending: null });
       resolve(onTimeout);
     }, timeoutMs);

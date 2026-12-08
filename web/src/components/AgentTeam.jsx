@@ -12,6 +12,7 @@ export const AGENT_STYLE = {
   editor: { color: '#B5179E', tint: '#FBEAF8', short: 'ED' },
   critic: { color: '#B7791F', tint: '#FBF3E3', short: 'CR' },
   user: { color: '#5B6475', tint: '#F1F2F5', short: 'YOU' },
+  whatsapp: { color: '#128C4A', tint: '#E7F7EE', short: 'WA' },
 };
 const styleOf = (a) => AGENT_STYLE[a] || AGENT_STYLE.director;
 
@@ -177,7 +178,7 @@ function AgentGroup({ agent, name, entries, defaultOpen }) {
   );
 }
 
-const ORDER = ['director', 'user', 'style', 'story', 'graphics', 'sound', 'editor', 'critic'];
+const ORDER = ['director', 'user', 'whatsapp', 'style', 'story', 'graphics', 'sound', 'editor', 'critic'];
 
 /** Tool-call trace: an expandable timeline grouped by agent (latest run first, earlier runs below). */
 export function TraceTimeline({ trace, team }) {

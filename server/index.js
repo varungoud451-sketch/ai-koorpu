@@ -36,11 +36,37 @@ import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMod
 import { listPurchases, quotaFor, deleteUser, getUser } from './users.js';
 import { removeUserMusic } from './music.js';
 import { removeUserSkills } from './skills.js';
+import { verifySignature, handleWebhook, sendTest, conciergeStatus, forgetNumber } from './concierge.js';
+import { whatsappSettings } from './notify/providers/whatsapp.js';
+import { getWhatsApp, setWhatsApp, removeWhatsApp, setWaOnboarded } from './users.js';
+import { isE164, normalisePhone, maskPhone } from './notify/validate.js';
 import { createUpiOrder, claimUpiPayment, listUpiClaims, listAllClaims, reviewByToken, decideByToken, decide, isPaymentsAdmin } from './upi.js';
 
 const app = express();
 app.set('trust proxy', true); // behind the host's HTTPS proxy
 app.disable('x-powered-by');
+// WhatsApp Cloud API webhook. Registered before the JSON parser: the signature covers the raw body.
+// GET = Meta's one-time verification (hub.verify_token must match WHATSAPP_VERIFY_TOKEN).
+app.get('/webhooks/whatsapp', (req, res) => {
+  const ok = req.query['hub.mode'] === 'subscribe' && whatsappSettings.verifyToken && req.query['hub.verify_token'] === whatsappSettings.verifyToken;
+  if (!ok) return res.sendStatus(403);
+  res.type('text').send(String(req.query['hub.challenge'] || '').slice(0, 200));
+});
+// POST = messages. Every call must carry a valid X-Hub-Signature-256; Meta gets its 200 at once, the work runs after.
+app.post('/webhooks/whatsapp', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !verifySignature(req.body, req.headers['x-hub-signature-256'])) {
+    console.warn('[whatsapp] webhook call with a missing or bad signature refused');
+    return res.sendStatus(401);
+  }
+  let body;
+  try {
+    body = JSON.parse(req.body.toString('utf8'));
+  } catch {
+    return res.sendStatus(400);
+  }
+  res.sendStatus(200);
+  handleWebhook(body).catch(() => {});
+});
 app.use(express.json({ limit: '100kb' }));
 app.use(attachUser);
 app.use(sameOriginOnly);
@@ -231,10 +257,43 @@ app.delete('/api/account', (req, res) => {
   }
   removeUserMusic(u.id);
   removeUserSkills(u.id);
+  forgetNumber(getWhatsApp(u.id).phone_e164); // phone, consent and verification go with the account record
   deleteUser(u.id);
   logApproval({ action: 'delete_account', decision: 'approved', detail: `${u.kind || 'user'} account, ${jobIds.length} job folders removed` });
   res.set('Set-Cookie', `koorpu_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${isProduction ? '; Secure' : ''}`);
   res.json({ ok: true, removedJobs: jobIds.length });
+});
+
+// ---------- WhatsApp Concierge: the account's number (Google accounts only) ----------
+const waLink = () => (whatsappSettings.displayNumber ? `https://wa.me/${whatsappSettings.displayNumber}?text=Hi` : null);
+const waView = (userId) => {
+  const w = getWhatsApp(userId);
+  return { phone: w.phone_e164 ? maskPhone(w.phone_e164) : '', optIn: w.whatsapp_opt_in, verified: w.whatsapp_verified, consentAt: w.consent_at, lastInboundAt: w.last_inbound_at, onboarded: w.wa_onboarded, link: waLink(), concierge: conciergeStatus() };
+};
+const googleOnly = (req, res, next) => (req.user?.kind === 'google' ? next() : res.status(403).json({ error: 'WhatsApp updates need a Google account.' }));
+app.get('/api/settings/whatsapp', googleOnly, (req, res) => res.json(waView(req.user.id)));
+app.put('/api/settings/whatsapp', googleOnly, (req, res) => {
+  const phone = normalisePhone(req.body?.phone);
+  if (!isE164(phone)) return res.status(400).json({ error: 'Please enter your WhatsApp number with country code, e.g. +91 98765 43210.' });
+  if (req.body?.consent !== true) return res.status(400).json({ error: 'Please tick the box to agree to WhatsApp messages about your edits.' });
+  setWhatsApp(req.user.id, { phone, consent: true });
+  logApproval({ action: 'notify_whatsapp', decision: 'consent given', detail: `WhatsApp updates to ${maskPhone(phone)}` });
+  res.json(waView(req.user.id));
+});
+app.delete('/api/settings/whatsapp', googleOnly, (req, res) => {
+  forgetNumber(getWhatsApp(req.user.id).phone_e164);
+  removeWhatsApp(req.user.id);
+  logApproval({ action: 'notify_whatsapp', decision: 'number removed' });
+  res.json(waView(req.user.id));
+});
+app.post('/api/settings/whatsapp/skip', googleOnly, (req, res) => {
+  setWaOnboarded(req.user.id, 'skipped');
+  res.json(waView(req.user.id));
+});
+// "Send test notification": a plain message, or (kind: "approval") the Approve / Skip / View details buttons.
+app.post('/api/settings/whatsapp/test', googleOnly, async (req, res) => {
+  const r = await sendTest(req.user.id, req.body?.kind === 'approval' ? 'approval' : 'text');
+  res.json(r);
 });
 
 app.get('/api/settings/notifications', (req, res) => {
@@ -833,6 +892,7 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`Claude Code: ${config.claudeBin}`);
   console.log(`Sign-in required: ${authEnabled ? 'yes' : 'no (single local user)'} · Google: ${googleConfigured ? `configured (redirect ${config.publicUrl || `http://localhost:${config.port}`}/auth/google/callback)` : 'not configured'} · Demo guests: ${demoMode ? 'on' : 'off'}`);
   console.log(`Notifications: ${notifyStatusLine()}`);
+  { const c = conciergeStatus(); console.log(`WhatsApp Concierge: ${c.mode === 'none' ? 'not set up (needs WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID, or WHATSAPP_PROVIDER=dry_run)' : c.mode}${c.mode !== 'none' ? ` · webhook ${c.webhook ? 'ready' : 'needs WHATSAPP_APP_SECRET + WHATSAPP_VERIFY_TOKEN'} · template ${c.template || 'none (email outside 24 h)'}` : ''}`); }
   console.log(`Sign-up list: ${sheetsMode()}`);
   syncSignups(listGoogleUsers())
     .then((n) => n && console.log(`Sign-up list: ${n} earlier sign-up${n === 1 ? '' : 's'} sent to Google Sheets`))

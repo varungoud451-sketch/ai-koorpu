@@ -34,6 +34,8 @@ async function sendOne(channel, job, event, ctx) {
 
   if (!prefs?.enabled || !to) return result('skipped', 'turned off');
   if (channel === 'whatsapp' && !prefs.consent) return result('skipped', 'no consent');
+  // WhatsApp now goes through the Concierge (server/concierge.js) to the account's verified number.
+  if (channel === 'whatsapp') return result('skipped', 'sent by the WhatsApp Concierge');
   if (!provider.configured) return result('skipped', 'not set up yet');
   if (channel === 'email' && isUnsubscribed(to)) return result('skipped', 'unsubscribed');
   if (!withinRateLimit(job.owner || 'local', to)) return result('skipped', 'too many messages, try later');

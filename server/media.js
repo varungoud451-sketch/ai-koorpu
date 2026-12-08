@@ -392,3 +392,21 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
     fs.rmSync(wavDir, { recursive: true, force: true });
   }
 }
+
+/**
+ * Speech-to-text for one short audio file (a WhatsApp voice note): converts it to 16 kHz mono WAV, then uses the same
+ * local whisper engine as the edits (whisper-cli on Linux, else ffmpeg's whisper filter). Returns plain text.
+ */
+export async function transcribeAudioFile(file) {
+  if (!config.whisperModel) throw new Error('Speech-to-text is not set up on this server.');
+  const cwd = path.dirname(file);
+  const wav = `${file}.wav`;
+  const conv = await ffmpeg(['-hide_banner', '-v', 'error', '-y', '-i', file, '-t', '120', '-ar', '16000', '-ac', '1', wav], { cwd, timeout: 60000 });
+  if (!conv.ok) throw new Error('Could not read the voice note.');
+  try {
+    const r = config.whisperCli ? await transcribeCli(wav, cwd) : await transcribeFfmpeg(wav, cwd);
+    return (r?.words || []).map((w) => w.w).join(' ').replace(/\s+([,.!?])/g, '$1').trim();
+  } finally {
+    fs.rmSync(wav, { force: true });
+  }
+}
