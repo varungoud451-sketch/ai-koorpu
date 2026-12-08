@@ -1,4 +1,4 @@
-# AI Koorpu: handoff (2026-12-06)
+# AI Koorpu: handoff (2026-12-08)
 
 **What it is:** a web app where a user uploads a *reference* video and *raw footage*; AI (Claude Code, headless) learns the
 reference's style and edits the whole footage that way. A chat assistant makes revisions (v1…v5). Built for a judged demo.
@@ -46,7 +46,25 @@ protected: server redirects to `/signin?next=…`; every jobs/upload/chat API re
 - Free edits: counted server-side (completed + in-progress; failed edits don't count). Google not configured → button
   disabled with a note.
 
-## Edit pipeline
+## Agent team (2026-12-08, hackathon Theme 3: multi-agent collaboration)
+Default `AGENT_MODE=team` (`single` = the old one-agent editor). The Director (`server/team.js`, plain code) plans
+the steps and runs 6 specialists as separate `claude -p` runs, each with its own `prompts/agent-*.md`, allow-list and
+output file: Style Analyst → Story Editor → Graphics Designer ∥ Sound Designer → (assets approval) → Editor →
+(optional plan review) → Director renders → Critic → max 1 Editor fix pass → re-render. State, trace, budget, risk
+levels and pauses live in `server/agents.js`; UI in `AgentTeam.jsx` (plan view, turn budget, trace, attribution) and
+`PendingCards.jsx` (plan review, "Needs your input" transcript, asset approval with risk labels).
+- Turn budget 12 / 2 per agent / 1 fix pass (`AGENT_MAX_TURNS`, `AGENT_MAX_TURNS_PER_AGENT`, `CRITIC_FIX_PASSES`).
+- Trace: `jobs/<id>/trace.json`, SSE `trace` events, `GET /api/jobs/:id/trace`. Approvals also in `DATA_DIR/approvals.log`.
+- Delete account: Settings → typed DELETE → `DELETE /api/account` (high risk). Email notify is now off by default.
+- Public demo: `PUBLIC_DEMO=true` (100 MB, 90 s, per-IP rate limit, daily caps; `server/demo.js`). The Cloudflare
+  launcher sets it. Production refuses to start without `ANTHROPIC_API_KEY`.
+- Replay: `replay/` = a real team run recorded with `node scripts/record-replay.js <ref> <footage…>` (paths scrubbed),
+  shown at `/replay` (public, labelled as a replay).
+- Gotcha fixed: a Windows 8.3 short path (`THANDA~1`) as job folder made Claude refuse every agent file write.
+  `DATA_DIR` is now resolved to its long path. The fake Claude in tests does not check permissions.
+- Tests: `node scripts/agents-test.js` (63 checks, fake Claude, ~3 min).
+
+## Edit pipeline (single-agent mode; the team reuses steps 1 and the renderer)
 1. Server prep (`media.js`): each clip → 16 kHz mono WAV (parallel) → faster-whisper via `server/transcribe.py`, VAD on,
    greedy, no temperature fallback. Auto device: **NVIDIA GPU → large-v3 float16** (this PC: RTX 4050; cuBLAS/cuDNN come
    from the pip wheels nvidia-cublas-cu12 / nvidia-cudnn-cu12, DLL folders added at start-up); no GPU → **small int8 on
@@ -197,6 +215,9 @@ Note: Claude refuses to read files under Windows short paths (`THANDA~1`): never
 - Large first-load fade-in animations look blank in headless screenshots (not a real-browser issue).
 
 ## Next 5 tasks (priority)
+Hackathon (2026-12-08): owner checklist is in the final message of the compliance pass: repo public, deployment (or
+the free Cloudflare demo), API key with spending cap, demo video. Docker image not test-built locally (Docker Desktop
+was not running).
 0. Owner: create a Google App Password and put it in .env (README → Notifications), then one real notify-test send.
 1. Owner: restart the app (close its window, double-click `Start AI Koorpu.bat`) so the Graphics Engine is live, then do one
    real Google sign-in (add your Gmail as a test user in the consent screen first).
