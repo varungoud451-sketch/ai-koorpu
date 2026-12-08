@@ -4,6 +4,7 @@ import { Download, Upload, Plus, Loader2, MessageCircle, Mail, CheckCircle2, Cir
 import { Button, Card, Label, ProgressBar, SuccessCheck } from './ui.jsx';
 import { creditsUrl, downloadUrl, referenceUrl, resultUrl } from '../lib/api.js';
 import ExportDialog from './ExportDialog.jsx';
+import { AgentBadge, TeamResult } from './AgentTeam.jsx';
 
 function Player({ tone, label, meta, src, busy, busyText }) {
   return (
@@ -68,7 +69,7 @@ const REQUEST_STATUS = {
 };
 
 /** Quality report → "Your requests": each request from the notes, checked against the edit by the Critic. All text is plain (React escapes it). */
-export function QualityReport({ brief }) {
+export function QualityReport({ brief, team = false }) {
   const [showNote, setShowNote] = useState(false);
   if (!brief?.text) return null;
   const items = brief.review || (brief.checklist || []).map((c) => ({ ...c, status: null }));
@@ -76,7 +77,8 @@ export function QualityReport({ brief }) {
     <section className="mt-8 rounded-[16px] border border-line px-5 py-5 sm:px-6" aria-labelledby="quality-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="quality-title" className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-          <ClipboardCheck size={17} strokeWidth={1.75} className="text-blue" aria-hidden="true" /> Quality report
+          <ClipboardCheck size={17} strokeWidth={1.75} className="text-blue" aria-hidden="true" /> {team ? 'Your notes, checked' : 'Quality report'}
+          {team && <AgentBadge agent="critic" name="by Critic" size="sm" />}
         </h3>
         <button type="button" onClick={() => setShowNote((v) => !v)} aria-expanded={showNote} className="text-[13px] font-medium text-blue underline-offset-4 hover:underline">
           {showNote ? 'Hide your notes' : 'Show your notes'}
@@ -180,7 +182,7 @@ function SkillPanel({ skill }) {
   );
 }
 
-export default function Result({ job, revising, onRestart, onOpenChat, demo = false }) {
+export default function Result({ job, trace = [], revising, onRestart, onOpenChat, demo = false }) {
   const latest = job.version;
   const [selected, setSelected] = useState(latest);
   const [exporting, setExporting] = useState(false);
@@ -284,7 +286,8 @@ export default function Result({ job, revising, onRestart, onOpenChat, demo = fa
       </p>
       {exporting && <ExportDialog job={job} demo={demo} onClose={() => setExporting(false)} />}
 
-      <QualityReport brief={job.brief} />
+      <TeamResult job={job} trace={trace} />
+      <QualityReport brief={job.brief} team={Boolean(job.team)} />
       <SkillReport skill={job.skill} />
 
       {job.assets?.length > 0 && (

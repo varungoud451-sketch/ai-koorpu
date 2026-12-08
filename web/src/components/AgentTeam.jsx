@@ -211,6 +211,98 @@ export function TraceTimeline({ trace, team }) {
 }
 
 /** The whole panel shown while the team works. */
+const CHECK_TONE = { good: 'bg-[#E6F6F1] text-[#0F6B53]', needs_work: 'bg-[#FFF4E5] text-[#9A5B00]', missing: 'bg-[#FDECEA] text-danger' };
+const CHECK_LABEL = { good: 'Good', needs_work: 'Needs work', missing: 'Missing' };
+
+/** Every output of the run, labelled with the agent that produced it. */
+export function AgentOutputs({ team, title = 'Who made what' }) {
+  const outs = team?.outputs || [];
+  if (!outs.length) return null;
+  const order = ['style', 'story', 'graphics', 'sound', 'plan', 'quality', 'fix'];
+  const sorted = [...outs].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  return (
+    <div data-testid="agent-outputs">
+      <h4 className="text-[12px] font-semibold tracking-[0.06em] text-muted uppercase">{title}</h4>
+      <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+        {sorted.map((o) => (
+          <li key={o.key} className="min-w-0 rounded-[12px] border border-line bg-white px-3.5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[14px] font-semibold text-ink">{o.title}</span>
+              <AgentBadge agent={o.agent} name={`by ${o.agentName}`} size="sm" />
+            </div>
+            {o.summary && <p className="mt-1 text-[12.5px] leading-snug text-muted [overflow-wrap:anywhere]">{o.summary}</p>}
+            {o.file && <p className="mt-1 font-mono text-[11px] text-faint">{o.file}</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The Critic's quality report: score, summary and each check. All text is plain (React escapes it). */
+export function CriticReport({ quality, team }) {
+  if (!quality) return null;
+  const name = team?.agents?.critic?.name || 'Critic';
+  return (
+    <div className="rounded-[14px] border border-line bg-white px-4 py-4" data-testid="critic-report">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+          Quality report <AgentBadge agent="critic" name={`by ${name}`} size="sm" />
+        </span>
+        {Number.isFinite(quality.score) && <span className="font-display text-[22px] font-bold text-ink tabular-nums">{quality.score}<span className="text-[13px] font-medium text-muted">/100</span></span>}
+      </div>
+      {quality.summary && <p className="mt-1 text-[13px] leading-snug text-muted [overflow-wrap:anywhere]">{quality.summary}</p>}
+      {quality.checks?.length > 0 && (
+        <ul className="mt-2 divide-y divide-line">
+          {quality.checks.map((c, i) => (
+            <li key={i} className="flex items-start justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-medium text-ink [overflow-wrap:anywhere]">{c.aspect}</p>
+                {c.note && <p className="text-[12.5px] leading-snug text-muted [overflow-wrap:anywhere]">{c.note}</p>}
+              </div>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHECK_TONE[c.status] || 'bg-canvas text-muted'}`}>{CHECK_LABEL[c.status] || c.status}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {team?.outputs?.some((o) => o.key === 'fix') && (
+        <p className="mt-2 text-[12.5px] text-muted">
+          Final fix applied by <AgentBadge agent="editor" name={team.agents?.editor?.name || 'Editor'} size="sm" />: {team.outputs.find((o) => o.key === 'fix').summary}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Result screen: what each agent produced, the Critic's report, and the full plan + trace on request. */
+export function TeamResult({ job, trace = [] }) {
+  const [open, setOpen] = useState(false);
+  if (!job?.team) return null;
+  return (
+    <section className="mt-8 rounded-[16px] border border-line bg-canvas/60 px-4 py-5 sm:px-6" aria-labelledby="team-result-title">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id="team-result-title" className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+          <Users size={17} strokeWidth={1.75} className="text-blue" aria-hidden="true" /> Made by the agent team
+        </h3>
+        <TurnBudget team={job.team} />
+      </div>
+      <div className="mt-4 space-y-4">
+        <CriticReport quality={job.quality} team={job.team} />
+        <AgentOutputs team={job.team} />
+      </div>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="mt-4 flex items-center gap-1.5 text-[13px] font-medium text-blue underline-offset-4 hover:underline">
+        {open ? 'Hide the plan and tool-call trace' : 'Show the plan and tool-call trace'}
+        <ChevronDown size={14} strokeWidth={2} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="mt-3">
+          <AgentTeam job={job} trace={trace} defaultTraceOpen />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function AgentTeam({ job, trace = [], defaultTraceOpen = false }) {
   const team = job?.team;
   const [traceOpen, setTraceOpen] = useState(defaultTraceOpen);
@@ -231,6 +323,11 @@ export default function AgentTeam({ job, trace = [], defaultTraceOpen = false })
       <div className="mt-4">
         <PlanView team={team} />
       </div>
+      {team.outputs?.length > 0 && (
+        <div className="mt-4">
+          <AgentOutputs team={team} />
+        </div>
+      )}
       <div className="mt-4">
         <button type="button" onClick={() => setTraceOpen((o) => !o)} aria-expanded={traceOpen} className="flex w-full items-center justify-between rounded-[12px] px-1 py-2 text-left text-[14px] font-semibold text-ink">
           <span className="flex items-center gap-2"><Wrench size={16} strokeWidth={1.75} aria-hidden="true" /> Tool-call trace</span>
