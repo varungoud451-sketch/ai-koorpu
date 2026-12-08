@@ -1,25 +1,31 @@
-# Render blueprint for AI Koorpu (New > Blueprint, pick this repo). Docker web service with a persistent disk.
-# Needs the "Standard" instance (2 GB RAM) and a 10 GB disk: smaller instances run out of memory while rendering.
+# Render blueprint for AI Koorpu (New > Blueprint, pick this repo).
+# FREE showcase: the site, Google sign-in, pricing (Razorpay test mode), "Replay a sample run" and the WhatsApp
+# Concierge all work. Live video editing is switched off (EDITING_DISABLED) because it needs about 2 GB of RAM and
+# a paid Anthropic key. The free instance sleeps after 15 minutes idle (first visit then takes about a minute) and
+# has no disk, so accounts and settings reset when it restarts.
+#
+# Later, with a budget: set plan to "standard", add the disk block below, set DATA_DIR to /data,
+# remove EDITING_DISABLED and fill in ANTHROPIC_API_KEY.
+#    disk:
+#      name: koorpu-data
+#      mountPath: /data
+#      sizeGB: 10
 services:
   - type: web
     name: ai-koorpu
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: standard
+    plan: free
     healthCheckPath: /health
-    # Render restarts a crashed service automatically and keeps one instance running.
-    numInstances: 1
-    disk:
-      name: koorpu-data
-      mountPath: /data
-      sizeGB: 10
     envVars:
       - key: NODE_ENV
         value: production
       - key: DATA_DIR
-        value: /data
+        value: /tmp/koorpu-data
       - key: PORT
         value: "8080"
+      - key: EDITING_DISABLED
+        value: "true"
       - key: AUTH_REQUIRED
         value: "true"
       - key: DEMO_MODE
@@ -30,11 +36,9 @@ services:
         value: "true"
       - key: JOB_TIMEOUT_MIN
         value: "20"
-      # Set these in the Render dashboard (never in this file):
-      - key: ANTHROPIC_API_KEY
-        sync: false
       - key: SESSION_SECRET
         generateValue: true
+      # Fill these in on the Render dashboard (never in this file):
       - key: PUBLIC_URL
         sync: false
       - key: GOOGLE_CLIENT_ID
@@ -45,4 +49,15 @@ services:
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
+        sync: false
+      # WhatsApp Concierge (optional; leave empty to switch WhatsApp off).
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_DISPLAY_NUMBER
         sync: false

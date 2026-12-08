@@ -146,11 +146,14 @@ export const googleConfigured = Boolean(config.google.clientId && config.google.
 export const authRequired = process.env.AUTH_REQUIRED === undefined ? googleConfigured : flag(process.env.AUTH_REQUIRED);
 /** DEMO_MODE=true: the sign-in page also offers "Continue as guest (demo)". */
 export const demoMode = flag(process.env.DEMO_MODE);
+// Free showcase hosting (e.g. Render's free plan): the site, sign-in, pricing, Replay and WhatsApp work, but live
+// edits are switched off (they need ~2 GB RAM and an ANTHROPIC_API_KEY). No API key is needed in this mode.
+export const editingDisabled = flag(process.env.EDITING_DISABLED);
 // Kept for existing checks: "sign-in is required on this server".
 export const authEnabled = authRequired;
 
 // Deployed: the agents must run on the server's ANTHROPIC_API_KEY, never on someone's personal Claude login.
-if (isProduction && !process.env.ANTHROPIC_API_KEY && !process.env.CLAUDE_BIN) {
+if (isProduction && !process.env.ANTHROPIC_API_KEY && !process.env.CLAUDE_BIN && !editingDisabled) {
   console.error('ANTHROPIC_API_KEY is required in production: the agents run with the backend API key, not a personal login.');
   process.exit(1);
 }

@@ -22,19 +22,20 @@ A) ON YOUR OWN COMPUTER (localhost)
 Speech-to-text works offline: the model is already in the "models" folder.
 
 
-B) ON RENDER (public website)
------------------------------
-Render deploys from a GitHub repository, not from a zip upload.
-1. Create a free GitHub account, make a new PRIVATE repository, and upload this folder's files to it
-   (GitHub website: "Add file" > "Upload files"; the "models" folder is not needed there).
-2. On https://render.com choose New > Blueprint and pick that repository. It reads "render.yaml".
-3. Fill in when asked: ANTHROPIC_API_KEY, PUBLIC_URL (your Render address, e.g. https://ai-koorpu.onrender.com),
+B) ON RENDER (public website, FREE showcase)
+--------------------------------------------
+Render deploys from the GitHub repository (github.com/varungoud451-sketch/ai-koorpu).
+1. Sign up free at https://render.com with "GitHub" and allow access to the ai-koorpu repository.
+2. Choose New > Blueprint and pick that repository. It reads "render.yaml" (free plan, no card needed).
+3. Fill in when asked: PUBLIC_URL (your Render address, e.g. https://ai-koorpu.onrender.com),
    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET (test keys).
+   The WHATSAPP_* boxes are optional: copy them from your .env, or leave them empty.
 4. In Google Cloud, add  <PUBLIC_URL>/auth/google/callback  as an authorised redirect URI.
 5. Deploy, then open <PUBLIC_URL>/health - it should say OK.
 
-COST WARNING: render.yaml asks for the "Standard" instance (2 GB RAM, paid) and a disk (paid), because video
-rendering runs out of memory on the free 512 MB instance. The Anthropic API key is also paid per use.
-Free alternative for the demo: double-click "Start Public Demo.bat" (your computer + a free Cloudflare link).
+ON THE FREE PLAN: live video editing is switched off (it needs 2 GB RAM and a paid Anthropic key);
+"Replay a sample run", sign-in, pricing and WhatsApp work. The site sleeps after 15 minutes idle (the first
+visit then takes about a minute) and accounts reset when it restarts. To edit real clips for free, run it on
+your own computer (part A) or double-click "Start Public Demo.bat" (your computer + a free Cloudflare link).
 
 More detail: docs/DEPLOY.md and README.md

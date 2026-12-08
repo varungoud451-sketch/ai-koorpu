@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
-import { config, WEB_DIST, authEnabled, isProduction, demoMode, googleConfigured } from './config.js';
+import { config, WEB_DIST, authEnabled, isProduction, demoMode, googleConfigured, editingDisabled } from './config.js';
 import { createJob, getJob, updateJob, getLogs, publicJob, jobDir, bus, normaliseOptions, forgetJob } from './jobs.js';
 import { receiveUpload, UploadError } from './upload.js';
 import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from './worker.js';
@@ -68,6 +68,11 @@ app.post('/webhooks/whatsapp', express.raw({ type: '*/*', limit: '1mb' }), (req,
   handleWebhook(body).catch(() => {});
 });
 app.use(express.json({ limit: '100kb' }));
+// Showcase mode (EDITING_DISABLED=true): refuse anything that uploads footage or starts an edit, with a clear message.
+const EDIT_ROUTES = /^\/api\/(jobs|drafts)(\/[^/]+\/(start|chat|retry|files))?$/;
+app.use((req, res, next) => (editingDisabled && req.method === 'POST' && EDIT_ROUTES.test(req.path)
+  ? res.status(503).json({ code: 'editing_disabled', error: 'Live editing is switched off on this free demo server. Watch "Replay a sample run" to see a real agent-team edit, or run AI Koorpu on your own computer to edit your clips.' })
+  : next()));
 app.use(attachUser);
 app.use(sameOriginOnly);
 
@@ -325,7 +330,7 @@ function withJob(req, res, next) {
 
 // What the upload screen needs to know about this server.
 app.get('/api/config', (_req, res) => {
-  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel), authEnabled, authRequired: authEnabled, demoMode, googleConfigured, freeEdits: config.freeEdits, publicDemo: publicDemoLimits(), replay: replayAvailable() });
+  res.json({ editingDisabled, assetSources: configuredSources(), speechToText: Boolean(config.whisperModel), authEnabled, authRequired: authEnabled, demoMode, googleConfigured, freeEdits: config.freeEdits, publicDemo: publicDemoLimits(), replay: replayAvailable() });
 });
 
 // Upload reference + footage, then queue the edit. Optional fields: outputLength, allowInternet.

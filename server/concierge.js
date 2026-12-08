@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { config, DATA_DIR } from './config.js';
+import { config, DATA_DIR, editingDisabled } from './config.js';
 import { getJob, updateJob, onStatusChange } from './jobs.js';
 import * as A from './agents.js';
 import { getUser, getWhatsApp, findUserByPhone, recordInbound, optOutWhatsApp, listUserJobs } from './users.js';
@@ -259,6 +259,7 @@ function ack(text) {
 }
 
 async function revise(user, job, text) {
+  if (editingDisabled) return 'Live editing is switched off on this demo server, so changes cannot be made here.';
   if (job && ['running', 'queued', 'awaiting_approval'].includes(job.status)) return 'I\'m still working on your edit. Reply "status" to see where it is.';
   if (!job || !job.version) return 'There is no finished edit to change yet. Wait for your edit to finish, then reply with changes.';
   if ((job.revisions || 0) >= config.maxRevisions) return `You've used all ${config.maxRevisions} revisions for this edit. Start a new edit in the Studio to keep going.`;
