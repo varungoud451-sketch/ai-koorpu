@@ -15,6 +15,53 @@ finished video), clearly labelled as a replay.
 
 ---
 
+## Hackathon submission
+
+### Chosen vertical
+**Smart, dynamic AI assistant built from collaborating agents, for content creators.** AI Koorpu is an AI video
+editor: a Director agent coordinates six specialist agents plus a WhatsApp Concierge to turn raw footage into an edit
+that matches a reference video the user loves. (It is not an emergency or logistics system.)
+
+### Approach and logic
+- **Divide the job like a real edit suite.** One general agent doing everything was slow and unreliable, so the work
+  is split into roles with one output each: Style Analyst → Story Editor → Graphics Designer ∥ Sound Designer →
+  Editor → Critic. The **Director** (plain code in `server/team.js`, not an LLM) plans the steps, runs each agent as a
+  separate Claude run with its own prompt (`prompts/agent-*.md`) and tool allow-list, and checks every output file.
+- **Decide from the user's context.** The plan adapts to what the user gives: their notes for the editor (treated as
+  untrusted data), the plan they bought (resolution, music, Style Skills), remembered style preferences, the speech
+  quality of each clip (low confidence → ask the user to confirm the transcript), and whether internet assets are
+  needed (ask approval first).
+- **Bounded autonomy.** A turn budget (12 turns, 2 per agent, 1 Critic fix pass), retries with backoff, fallbacks for
+  every failing tool, and a **replan** with the reason shown in the UI. When the budget runs out the team stops
+  gracefully and reports what was done.
+- **Human in the loop, on the web and on WhatsApp.** Actions are rated low / medium / high risk. Medium-risk actions
+  (stock downloads, notifications) need approval or consent; high-risk ones (deleting the account) need a typed
+  confirmation. The WhatsApp Concierge sends Approve / Skip / View details buttons, and every decision is written to
+  the agent trace and an audit log with its channel.
+
+### How the solution works
+1. The user signs in with Google (or as a demo guest), uploads a reference video and raw clips, and can add notes.
+2. Local tools prepare the media: ffprobe, Whisper speech-to-text, silence and scene detection, a frame-by-frame scan
+   of the reference.
+3. The Director runs the agents; each writes one JSON file (style profile, story outline, graphics plan, sound plan,
+   edit plan). The Director renders with ffmpeg; the Critic scores the result against the reference and the notes
+   (Style Match Score); if needed the Editor makes one fix pass and the Director re-renders.
+4. The browser shows everything live: the Director's plan, the turn budget, a tool-call trace grouped by agent
+   (including a WhatsApp lane), and "by \<agent\>" labels on every output.
+5. The user watches the edit, asks for up to 5 revisions in chat or by replying on WhatsApp (text or voice note),
+   and exports it (resolution, frame rate and caption files depend on the plan; free edits carry a watermark).
+
+### Assumptions
+- One server, one edit at a time (in-memory queue, JSON files on disk); uploads are deleted within 2 hours.
+- The agents run on the Claude Code CLI: with `ANTHROPIC_API_KEY` in production, or the owner's Claude sign-in locally.
+  Agents never get internet access or app secrets.
+- Speech-to-text runs locally (Whisper), so no audio leaves the server.
+- Payments are Razorpay **test mode only**; WhatsApp uses the Meta Cloud API test number; email uses Gmail SMTP.
+  Without keys, each channel falls back to a printed "dry run" so the app still works end to end.
+- Users are short-form creators (Reels, Shorts), often speaking Telugu, Hindi or English.
+
+---
+
 ## How this meets the Theme 3 requirements
 
 | Requirement | Where it is |
@@ -27,6 +74,7 @@ finished video), clearly labelled as a replay.
 | Review loop | The **Critic** scores the render against the reference and the user's notes; if needed the Editor makes **one** fix pass and the Director re-renders |
 | Bounded autonomy | **Turn budget:** 12 agent turns per edit, 2 per agent, 1 Critic fix pass ("Turns used X/12" in the UI); when it runs out the team stops gracefully and reports what was done. Configurable in `.env` |
 | Errors and uncertainty | Failed tool calls retry with backoff (max 2). Fallbacks: graphic fails → simpler graphic → plain card; render fails → simpler graphics → half resolution. Low speech-recognition confidence → **"Needs your input"** card to confirm the transcript. All shown in the trace |
+| WhatsApp Concierge agent | Messages the user when an edit is ready, failed or needs approval; Approve / Skip / View details buttons resolve approvals; replies (status, stop, approve, skip, revisions by text or voice) are handled with signed webhooks, a 24-hour window, rate limits and opt-in only (`server/concierge.js`, `scripts/whatsapp-test.js`) |
 | Human in the loop | Actions are classified **low / medium / high risk**. Stock downloads from the internet and email/WhatsApp notifications (medium) need approval or consent; deleting the account (high) needs the word DELETE typed. Optional **"Review the plan before rendering"** toggle. Every approval or rejection is logged in the trace and in `approvals.log` |
 | Safety | See [Safety](#safety): keys only on the backend, notes treated as untrusted data, per-agent tool allow-lists, no internet for agents |
 | Deployable | Dockerfile, `/health`, restart policies for Fly.io, Render and Railway, public-demo limits. See [docs/DEPLOY.md](docs/DEPLOY.md) |
