@@ -88,11 +88,17 @@ function buildPrompt(file, job, extra = {}) {
 }
 
 // ---------- spawn claude ----------
+// Environment variables the agent processes never see (only ANTHROPIC_API_KEY is passed through).
+export const AGENT_HIDDEN_ENV = /SECRET|PASS(WORD)?$|_PASS|TOKEN|WEBHOOK|API_KEY|ACCESS_KEY|KEY_ID|CLIENT_ID|SMTP_|RAZORPAY|UPI_ID|ADMIN_EMAILS|PAYMENTS_EMAIL/i;
+
 export function childEnv(extra = {}) {
   const env = { ...process.env };
   // Don't leak settings from any Claude Code session that started this server.
   for (const k of Object.keys(env)) if (k.startsWith('CLAUDE')) delete env[k];
   if (!env.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY;
+  // The agents only need the Anthropic key: never hand them the app's other secrets (email password, OAuth and
+  // payment secrets, stock-media keys, the Sheet webhook, the session secret).
+  for (const k of Object.keys(env)) if (k !== 'ANTHROPIC_API_KEY' && AGENT_HIDDEN_ENV.test(k)) delete env[k];
   if (config.gitBash) env.CLAUDE_CODE_GIT_BASH_PATH = config.gitBash;
   env.CLAUDE_CONFIG_DIR = config.claudeConfigDir;
   // Guarded ffmpeg/ffprobe and koorpu-build come first on the agent's PATH.

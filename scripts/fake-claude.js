@@ -81,7 +81,7 @@ process.stdin.on('end', async () => {
     }
   }
   if (process.env.KOORPU_FAKE_LOG) {
-    fs.appendFileSync(process.env.KOORPU_FAKE_LOG, `${JSON.stringify({ kind, cwd, files: ls('.'), examples: ls('examples'), args: process.argv.slice(2), env: { noRender: process.env.KOORPU_NO_RENDER || '' }, prompt: prompt.slice(0, 6000) })}\n`);
+    fs.appendFileSync(process.env.KOORPU_FAKE_LOG, `${JSON.stringify({ kind, cwd, files: ls('.'), examples: ls('examples'), args: process.argv.slice(2), env: { noRender: process.env.KOORPU_NO_RENDER || '', secrets: ['SMTP_PASS', 'GOOGLE_CLIENT_SECRET', 'RAZORPAY_KEY_SECRET', 'PEXELS_API_KEY', 'SESSION_SECRET', 'SHEETS_WEBHOOK_URL'].filter((k) => process.env[k]), anthropicKey: Boolean(process.env.ANTHROPIC_API_KEY) }, prompt: prompt.slice(0, 6000) })}\n`);
   }
   process.stdout.write(`${JSON.stringify({ type: 'system', session_id: 'fake' })}\n`);
   process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: 'fake' })}\n`);

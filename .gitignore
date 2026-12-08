@@ -3,6 +3,8 @@ jobs/
 samples/
 web/dist/
 .env
+.env.*
+!.env.example
 .claude-home/
 *.log
 models/
@@ -30,3 +32,12 @@ music/
 
 # Users' private Style Skills
 skills/
+
+# Uploads, databases and audit logs (data lives in DATA_DIR, never in git)
+uploads/
+data/
+*.db
+*.sqlite
+*.sqlite3
+approvals.log
+trace.json
