@@ -42,3 +42,6 @@ data/
 approvals.log
 jobs/**/trace.json
 demo-usage.json
+
+# Deploy zip made for the owner
+AI-Koorpu-deploy.zip

@@ -1,0 +1,40 @@
+AI KOORPU - HOW TO RUN
+======================
+
+This folder has no secret keys in it. You add your own keys in step 3 (local) or in the Render dashboard.
+
+
+A) ON YOUR OWN COMPUTER (localhost)
+-----------------------------------
+1. Install Node.js 22 or newer from https://nodejs.org (the "LTS" button). Free.
+2. Install Claude Code and sign in once (the agents run on it):
+   open a terminal and type:  npm install -g @anthropic-ai/claude-code   then:  claude
+3. Make a copy of ".env.example" in this folder and name the copy ".env".
+   Open it in Notepad and fill in what you need:
+     - DEMO_MODE=true                     (shows "Continue as guest")
+     - GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET   (for Google sign-in, optional)
+     - RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET     (Razorpay TEST keys "rzp_test_...", optional)
+   Leave ANTHROPIC_API_KEY empty to use your own Claude sign-in from step 2.
+4. Double-click "Start AI Koorpu.bat".
+   The first start installs everything (a few minutes), then opens http://localhost:3000
+   Keep that window open while you use the app. Close it to stop.
+
+Speech-to-text works offline: the model is already in the "models" folder.
+
+
+B) ON RENDER (public website)
+-----------------------------
+Render deploys from a GitHub repository, not from a zip upload.
+1. Create a free GitHub account, make a new PRIVATE repository, and upload this folder's files to it
+   (GitHub website: "Add file" > "Upload files"; the "models" folder is not needed there).
+2. On https://render.com choose New > Blueprint and pick that repository. It reads "render.yaml".
+3. Fill in when asked: ANTHROPIC_API_KEY, PUBLIC_URL (your Render address, e.g. https://ai-koorpu.onrender.com),
+   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET (test keys).
+4. In Google Cloud, add  <PUBLIC_URL>/auth/google/callback  as an authorised redirect URI.
+5. Deploy, then open <PUBLIC_URL>/health - it should say OK.
+
+COST WARNING: render.yaml asks for the "Standard" instance (2 GB RAM, paid) and a disk (paid), because video
+rendering runs out of memory on the free 512 MB instance. The Anthropic API key is also paid per use.
+Free alternative for the demo: double-click "Start Public Demo.bat" (your computer + a free Cloudflare link).
+
+More detail: docs/DEPLOY.md and README.md
