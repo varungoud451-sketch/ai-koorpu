@@ -213,7 +213,13 @@ try {
     await new Promise((x) => setTimeout(x, 300));
   }
   const editRun = runs().find((x) => x.kind === 'edit');
-  check(editRun && /SKIP Step A/.test(editRun.prompt) && editRun.prompt.includes('Fast reels'), 'the editor was told to use the skill', editRun ? '' : 'no edit run');
+  // Single-agent mode: the editor prompt says to skip the reference analysis. Agent-team mode (default): the Director
+  // uses the skill as the style profile, so no Style Analyst runs and the output is labelled as the trained skill.
+  const styleOut = (job.team?.outputs || []).find((o) => o.key === 'style');
+  const usedSkill = editRun
+    ? /SKIP Step A/.test(editRun.prompt) && editRun.prompt.includes('Fast reels')
+    : job.team && !runs().some((x) => x.kind === 'style') && /trained earlier from your examples/.test(styleOut?.summary || '');
+  check(usedSkill, 'the editor was told to use the skill', editRun ? editRun.prompt.slice(0, 200) : JSON.stringify(styleOut || job.team?.plan?.map((s) => s.id + ':' + s.status)));
   check(job.status === 'done' && job.skill?.name === 'Fast reels' && job.skill.version === 2, 'the edit finishes and records which skill was used', `${job.status} ${job.error || ''}`);
   check(job.skill?.review?.score === 82 && job.skill.review.items.length === 2 && job.skill.review.items[0].aspect === 'Pacing', 'the Critic scored the edit against the skill (quality report)', JSON.stringify(job.skill?.review));
   check(runs().some((x) => x.kind === 'skill-critic' && x.prompt.includes('"Fast reels"')), 'the Critic was given the skill');
