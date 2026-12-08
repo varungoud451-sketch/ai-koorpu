@@ -5,7 +5,7 @@ import { answerAssets, thumbUrl } from '../lib/api.js';
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-function Countdown({ deadline }) {
+export function Countdown({ deadline }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);

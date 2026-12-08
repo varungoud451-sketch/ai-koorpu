@@ -26,6 +26,8 @@ export const listJobs = () => request('GET', '/api/jobs');
 export const createDraft = () => request('POST', '/api/drafts');
 export const startJob = (id, options = {}) => request('POST', `/api/drafts/${id}/start`, options);
 export const answerAssets = (id, approve, selections = {}) => request('POST', `/api/jobs/${id}/assets`, { approve, selections });
+export const answerPlanReview = (id, decision, comment = '') => request('POST', `/api/jobs/${id}/plan-review`, { decision, comment });
+export const answerTranscript = (id, decision, edits = {}) => request('POST', `/api/jobs/${id}/transcript`, { decision, edits });
 export const thumbUrl = (id, name) => `/api/jobs/${id}/thumbs/${name}`;
 export const creditsUrl = (id) => `/api/jobs/${id}/credits`;
 export const getConfig = () => request('GET', '/api/config');

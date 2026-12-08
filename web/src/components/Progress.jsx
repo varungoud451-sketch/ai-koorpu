@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, RotateCcw, AlertCircle, AlertTriangle, X } from 'lucide-react';
 import { Button, Card, Label } from './ui.jsx';
-import ApprovalCard from './ApprovalCard.jsx';
+import PendingCard, { pendingText } from './PendingCards.jsx';
 import AgentTeam from './AgentTeam.jsx';
 import { cancelJob, retryJob } from '../lib/api.js';
 
@@ -203,13 +203,13 @@ export default function Progress({ job, logs, trace = [], onRestart, connectionE
             {job?.footage?.length > 0 && <Label tone="orange">{job.footage.length} clip{job.footage.length === 1 ? '' : 's'}</Label>}
           </div>
           <h2 className="mt-4 font-display text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">
-            {failed ? 'The edit stopped' : waiting ? 'Your approval is needed' : 'Editing your footage'}
+            {failed ? 'The edit stopped' : waiting ? (job.pending?.kind === 'transcript_confirm' ? 'Your input is needed' : 'Your approval is needed') : 'Editing your footage'}
           </h2>
           <p className="mt-2 max-w-[520px] text-[15px] leading-relaxed text-muted" aria-live="polite">
             {failed
               ? job.error
               : waiting
-                ? 'The edit is planned. Choose whether to add stock B-roll from the internet.'
+                ? pendingText(job)
                 : job?.status === 'queued'
                 ? 'Waiting for the editor to be free…'
                 : prep?.total
@@ -228,9 +228,9 @@ export default function Progress({ job, logs, trace = [], onRestart, connectionE
         </p>
       </div>
 
-      {waiting && job.assetOptions?.length > 0 && (
+      {waiting && (job.pending || job.assetOptions?.length > 0) && (
         <div className="mt-8">
-          <ApprovalCard key={job.approvalDeadline} job={job} />
+          <PendingCard job={job} />
         </div>
       )}
 
