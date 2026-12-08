@@ -82,7 +82,7 @@ await quiet(async () => {
 });
 let n = getJob('job-ready-1').notifications;
 check(n?.event === 'ready' && n.email.status === 'sent' && n.email.to === 'a***@example.com', 'email sent on done', JSON.stringify(n?.email));
-check(n?.whatsapp.status === 'sent', 'WhatsApp sent on done (dry run)', JSON.stringify(n?.whatsapp));
+check(n?.whatsapp.status === 'skipped' && n?.whatsapp.detail === 'sent by the WhatsApp Concierge', 'WhatsApp on done is left to the Concierge (scripts/whatsapp-test.js)', JSON.stringify(n?.whatsapp));
 const exp = getJob('job-ready-1').watchExp;
 check(exp - Date.now() > 47.9 * 3600e3 && exp - Date.now() <= 48 * 3600e3, 'watch link expires in 48 h; retention follows it');
 // A revision finishing later does not email again.
@@ -102,7 +102,7 @@ await quiet(async () => {
   await wait(300);
 });
 n = getJob('job-ready-2').notifications;
-check(n.email.status === 'sent' && n.whatsapp.status === 'failed' && getJob('job-ready-2').status === 'done', 'one channel failing does not block the other or the job', JSON.stringify(n));
+check(n.email.status === 'sent' && n?.whatsapp.detail === 'sent by the WhatsApp Concierge' && getJob('job-ready-2').status === 'done', 'email still sends and the job finishes while WhatsApp goes through the Concierge', JSON.stringify(n));
 whatsappProvider.send = realWa;
 // And email failing never blocks WhatsApp.
 const realEmail = emailProvider.send;
@@ -113,7 +113,7 @@ await quiet(async () => {
   await wait(300);
 });
 n = getJob('job-ready-3').notifications;
-check(n.email.status === 'failed' && n.whatsapp.status === 'sent', 'email failing does not block WhatsApp');
+check(n.email.status === 'failed' && n?.whatsapp.detail === 'sent by the WhatsApp Concierge', 'email failing does not affect the WhatsApp Concierge path');
 check(!JSON.stringify(n).includes('hunter2'), 'provider error text never leaks a password', n.email.detail);
 emailProvider.send = realEmail;
 
@@ -150,7 +150,7 @@ await quiet(async () => {
   await wait(300);
 });
 n = getJob('job-unsub').notifications;
-check(n.email.status === 'skipped' && n.email.detail === 'unsubscribed' && n.whatsapp.status === 'sent', 'unsubscribed address is skipped, WhatsApp unaffected');
+check(n.email.status === 'skipped' && n.email.detail === 'unsubscribed' && n?.whatsapp.detail === 'sent by the WhatsApp Concierge', 'unsubscribed address is skipped, WhatsApp unaffected');
 store.resubscribe('alice@example.com');
 
 // 6. Rate limit per address.

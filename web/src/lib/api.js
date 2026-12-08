@@ -20,6 +20,11 @@ async function request(method, url, body) {
 }
 
 export const getMe = () => request('GET', '/api/me');
+export const getWhatsApp = () => request('GET', '/api/settings/whatsapp');
+export const saveWhatsApp = (phone, consent) => request('PUT', '/api/settings/whatsapp', { phone, consent });
+export const removeWhatsApp = () => request('DELETE', '/api/settings/whatsapp');
+export const skipWhatsApp = () => request('POST', '/api/settings/whatsapp/skip');
+export const testWhatsApp = (kind) => request('POST', '/api/settings/whatsapp/test', { kind });
 export const signOut = () => request('POST', '/auth/logout');
 /** High-risk action: the server needs the typed word DELETE. */
 export const deleteAccount = (confirm) => request('DELETE', '/api/account', { confirm });

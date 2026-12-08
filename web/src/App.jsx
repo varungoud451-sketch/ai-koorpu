@@ -12,6 +12,7 @@ import MusicPage from './pages/MusicPage.jsx';
 import SkillsPage from './pages/SkillsPage.jsx';
 import ReplayPage from './pages/ReplayPage.jsx';
 import { getMe } from './lib/api.js';
+import { WhatsAppOnboarding } from './components/WhatsAppSetup.jsx';
 import { navigate, queryParam, useLocation } from './lib/router.jsx';
 
 // Pages that need a signed-in user (the server enforces this too).
@@ -101,6 +102,7 @@ export default function App() {
       <Nav me={me} onStart={onStart} minimal={path === '/signin'} path={path} />
       <div id="main-content">{page}</div>
       {showFooter && <Footer />}
+      {path !== '/signin' && <WhatsAppOnboarding me={me} refreshMe={refreshMe} />}
     </div>
   );
 }

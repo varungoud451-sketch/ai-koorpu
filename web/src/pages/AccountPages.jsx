@@ -7,6 +7,7 @@ import { setDemoPlan, clearStyleMemory, getBilling, getNotifySettings, getStyleM
 import { RiskLabel } from '../components/PendingCards.jsx';
 import { NotifyFields, prefsErrors, prefsFromServer, prefsPayload } from '../components/NotifyCard.jsx';
 import { JOB_KEY } from './StudioPage.jsx';
+import { WhatsAppSettingsCard } from '../components/WhatsAppSetup.jsx';
 
 function PageHeader({ eyebrow, title, children }) {
   return (
@@ -371,7 +372,10 @@ export function SettingsPage({ me, refreshMe }) {
           ))}
         </div>
         {tab === 'notifications' ? (
-          <NotificationSettings />
+          <div className="space-y-6">
+            <WhatsAppSettingsCard guest={!me?.user || me.user.kind !== 'google'} />
+            <NotificationSettings />
+          </div>
         ) : (
         <div className="space-y-6">
           <Card className="p-6 sm:p-8">
