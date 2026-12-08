@@ -31,6 +31,7 @@ Object.assign(process.env, {
 const users = await import('../server/users.js');
 const pay = await import('../server/payments.js');
 const upi = await import('../server/upi.js');
+const products = await import('../server/products.js');
 const { emailProvider } = await import('../server/notify/providers/email.js');
 const sent = [];
 emailProvider.send = async (m) => {
@@ -54,7 +55,7 @@ check(uri.searchParams.get('tn').includes(o.ref) && /^AK[0-9A-F]{8}$/.test(o.ref
 check(o.uri.includes('pn=AI%20Koorpu') && o.uri.includes('pa=owner-2@ybl'), 'the payee name is encoded and the UPI ID keeps its @');
 check(/^[A-Za-z0-9 ]+$/.test(uri.searchParams.get('tn')), 'the payment note has only letters, numbers and spaces', uri.searchParams.get('tn'));
 check(o.qr.startsWith('data:image/svg+xml;base64,') && Buffer.from(o.qr.split(',')[1], 'base64').toString().includes('<svg'), 'a QR code image comes with the order');
-check(await errorCode(() => upi.createUpiOrder(bob, 'pro_year')) === 'not_for_sale', 'Pro with a placeholder price cannot be bought by UPI yet');
+check(products.forSale('pro_year') && products.PRODUCTS.pro_year.amount === 4990, 'Pro yearly has its configured price (₹4,990)');
 
 // ---------- claiming with the UPI transaction ID ----------
 check(await errorCode(() => upi.claimUpiPayment(alice, { orderId: o.orderId, utr: '12345' })) === 'bad_utr', 'a short transaction ID is refused');

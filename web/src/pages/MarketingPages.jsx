@@ -545,7 +545,7 @@ function RecurringCard({ item, product, period, onBuy, busy }) {
       </ul>
       <button type="button" onClick={onBuy} disabled={busy}
         className={`${item.popular ? 'btn-primary' : 'btn-blue'} mt-8 inline-flex h-12 items-center justify-center rounded-[14px] text-[15px] font-medium`}>
-        {busy ? 'Opening…' : product.forSale ? `Buy 1 ${period} · ${rupees(product.amount)}` : 'Join the waitlist'}
+        {busy ? 'Opening…' : product.forSale ? `Get Koorpu Ai ${item.id}` : 'Join the waitlist'}
       </button>
       <p className="mt-2 text-center text-[12px] text-faint">One-time payment · no auto-renew · no mandate</p>
     </div>
@@ -555,7 +555,7 @@ function RecurringCard({ item, product, period, onBuy, busy }) {
 const PRICING_FAQ = [
   ['Is there a free plan?', 'Yes. Every account gets 3 free edits with up to 5 chat revisions each. Free edits have a small “AI Koorpu” watermark in the corner.'],
   ['What is Feel It?', 'A one-time ₹25 pack of 3 edits without the watermark. It never expires and can be bought once per account.'],
-  ['How do I pay?', 'Click a plan and a payment window opens with a UPI QR code for the exact amount. Scan it with any UPI app (Google Pay, PhonePe, Paytm, BHIM). Your edits are added as soon as the payment is confirmed.'],
+  ['How do I pay?', 'Click “Get Koorpu Ai pro” or “Get Koorpu Ai creator” and the Razorpay payment window opens for the exact amount: UPI, cards, netbanking or wallets. Your edits are added as soon as the payment is confirmed. Right now payments run in Razorpay test mode, so no real money is taken.'],
   ['Will I be charged again automatically?', 'No. Every payment is one-time: no auto-renew and no mandate. Buy again only when you want more.'],
   ['What happens to unused edits?', 'Free and Feel It edits never expire. Pro and Creator edits can be used within 30 days (or a year, for yearly plans).'],
   ['Does buying remove the watermark from old edits?', 'Edits you make after buying have no watermark. Edits already made with free credits keep it.'],

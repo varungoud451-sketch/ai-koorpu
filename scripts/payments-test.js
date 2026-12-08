@@ -110,9 +110,20 @@ try {
   check(back.watermark === true && back.bucket === 'free', 'when paid edits run out, free edits (watermarked) are used');
   check(users.assignCredit(alice.id, back.id).bucket === 'free', 'a job keeps its credit when asked again (retries)');
 
-  // ---------- plans without a price ("₹ --" in src/config/plans.js) are not for sale ----------
-  check(await expectError(() => pay.createOrder(bob, 'pro_month'), 'not_for_sale'), 'Pro with a placeholder price cannot be bought yet');
-  check(await expectError(() => pay.createOrder(bob, 'creator_year'), 'not_for_sale'), 'Creator with a placeholder price cannot be bought yet');
+  // ---------- Pro and Creator open Razorpay (test mode) at the server's price ----------
+  const erin = users.upsertGoogleUser({ sub: 'e1', email: 'erin@example.com', name: 'Erin', picture: '' });
+  const proOrder = await pay.createOrder(erin, 'pro_month');
+  check(proOrder.amount === 49900 && proOrder.keyId.startsWith('rzp_test_'), 'Pro order is ₹499 (49900 paise) with a test key', String(proOrder.amount));
+  const creatorOrder = await pay.createOrder(erin, 'creator_year');
+  check(creatorOrder.amount === 1499000, 'Creator yearly order is ₹14,990 from the server price', String(creatorOrder.amount));
+  // Test mode only: a live key is refused, so no real money can be taken.
+  const { config: cfg } = await import('../server/config.js');
+  const testKey = cfg.razorpay.keyId;
+  cfg.razorpay.keyId = 'rzp_live_fakekey123';
+  check(pay.liveKeyRefused() && !pay.paymentsConfigured() && pay.paymentsMode() !== 'test', 'a live Razorpay key is refused (test mode only)');
+  check(await expectError(() => pay.createOrder(erin, 'pro_month')), 'no order can be created with a live key');
+  cfg.razorpay.keyId = testKey;
+  check(pay.paymentsMode() === 'test', 'back to test mode with the test key');
 
   // ---------- window closed after paying: sync asks Razorpay ----------
   const o2 = await pay.createOrder(bob, 'feel_it');
@@ -123,7 +134,7 @@ try {
   check((await pay.syncOrders(bob)).length === 0, 'sync does not add it twice');
   check(users.quotaFor(bob.id).limit === 6, 'the synced Feel It adds 3 edits');
 
-  // ---------- a Pro purchase (added directly: Pro has no price yet) ----------
+  // ---------- a Pro purchase (granted directly, as after a verified payment) ----------
   users.grantPurchase(bob.id, { paymentId: 'pay_PROTEST12345', orderId: 'order_PROTEST', productId: 'pro_month', amount: 0 });
   q = users.quotaFor(bob.id);
   const proCredit = q.credits.find((c) => c.plan === 'pro');

@@ -181,7 +181,7 @@ try {
   r = await call('free', 'POST', '/api/demo/view-as', { plan: 'gold' });
   check(r.status === 400, 'demo: unknown plans are refused');
   const plans = await (await fetch(`${base}/api/plans`)).json();
-  check(plans.products.some((x) => x.id === 'creator_month' && x.forSale === false && x.amount === null), 'Creator is listed with a placeholder price (not for sale yet)');
+  check(plans.products.some((x) => x.id === 'creator_month' && x.forSale === true && x.amount === 1499), 'Creator is for sale at its configured price');
 } finally {
   child.kill();
 }

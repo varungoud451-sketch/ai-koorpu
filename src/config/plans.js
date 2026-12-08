@@ -47,7 +47,7 @@ export const PLANS = {
     id: 'pro',
     label: 'Pro',
     tagline: 'For creators who post every week',
-    price: { month: null, year: null },
+    price: { month: 499, year: 4990 },
     edits: 30, // per month
     export: { resolutions: ['720p', '1080p', '2k'], fps: [30, 60], qualities: ['low', 'medium', 'high'], formats: ['video', 'srt', 'vtt', 'txt', 'captions_only'], watermark: false },
     music: { uploads: true, maxTracks: 5, generated: true },
@@ -59,7 +59,7 @@ export const PLANS = {
     id: 'creator',
     label: 'Creator',
     tagline: 'For studios, agencies and daily posting',
-    price: { month: null, year: null },
+    price: { month: 1499, year: 14990 },
     edits: 100, // per month
     export: { resolutions: ['720p', '1080p', '2k', '4k'], fps: [30, 60], qualities: ['low', 'medium', 'high'], formats: ['video', 'srt', 'vtt', 'txt', 'captions_only'], watermark: false },
     music: { uploads: true, maxTracks: 20, generated: true },

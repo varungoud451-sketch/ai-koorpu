@@ -32,7 +32,7 @@ import { cleanPrefs, maskEmail } from './notify/validate.js';
 import { recordSignup, waitlistLimited, WAITLIST_PLANS, sheetsMode, syncSignups } from './signups.js';
 import { publicShowcase, showcaseFile } from './showcase.js';
 import { publicProducts, PLAN_LABELS } from './products.js';
-import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMode, PaymentError } from './payments.js';
+import { createOrder, verifyPayment, syncOrders, paymentsConfigured, paymentsMode, liveKeyRefused, PaymentError } from './payments.js';
 import { listPurchases, quotaFor, deleteUser, getUser } from './users.js';
 import { removeUserMusic } from './music.js';
 import { removeUserSkills } from './skills.js';
@@ -838,6 +838,7 @@ const server = app.listen(config.port, config.host, () => {
     .then((n) => n && console.log(`Sign-up list: ${n} earlier sign-up${n === 1 ? '' : 's'} sent to Google Sheets`))
     .catch(() => {});
   const payMode = paymentsMode();
+  if (liveKeyRefused()) console.warn('WARNING: RAZORPAY_KEY_ID is a live key. Live payments are switched off: use an rzp_test_ key.');
   console.log(`Payments: ${payMode === 'off' ? 'not set up (Pricing shows a waitlist)' : payMode === 'upi' ? `UPI QR to ${config.upi.id} (you approve each payment${config.paymentsEmail ? ' from your email' : ' on /admin/payments'})` : `Razorpay (${payMode} mode)`}`);
   if (isProduction && !authEnabled) console.warn('WARNING: production with AUTH_REQUIRED off. The API is disabled until sign-in is turned on.');
   startCleanup();

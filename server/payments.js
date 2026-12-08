@@ -14,11 +14,13 @@ const FILE = path.join(DATA_DIR, 'payments.json');
 // Tests point this at a local fake Razorpay (only http://127.0.0.1 addresses are accepted for the override).
 const API = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.RAZORPAY_API_BASE || '') ? process.env.RAZORPAY_API_BASE : 'https://api.razorpay.com/v1';
 
-export const paymentsConfigured = () => Boolean(config.razorpay.keyId && config.razorpay.keySecret);
+// TEST MODE ONLY until the judges' demo: a live key (rzp_live_…) is ignored, so no real money can ever be taken.
+export const liveKeyRefused = () => String(config.razorpay.keyId || '').startsWith('rzp_live_');
+export const paymentsConfigured = () => Boolean(config.razorpay.keyId && config.razorpay.keySecret && !liveKeyRefused());
 export const upiConfigured = () => Boolean(config.upi.id);
-/** 'test' | 'live' (Razorpay), 'upi' (direct UPI QR, checked by the owner) or 'off' (Pricing shows a waitlist). */
+/** 'test' (Razorpay test keys only; live keys are refused), 'upi' (direct UPI QR, checked by the owner) or 'off' (Pricing shows a waitlist). */
 export const paymentsMode = () => (paymentsConfigured()
-  ? (config.razorpay.keyId.startsWith('rzp_live_') ? 'live' : 'test')
+  ? 'test'
   : upiConfigured() ? 'upi' : 'off');
 
 export class PaymentError extends Error {
