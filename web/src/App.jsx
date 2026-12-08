@@ -10,6 +10,7 @@ import { EditsPage, SettingsPage, LegalPage } from './pages/AccountPages.jsx';
 import WatchPage from './pages/WatchPage.jsx';
 import MusicPage from './pages/MusicPage.jsx';
 import SkillsPage from './pages/SkillsPage.jsx';
+import ReplayPage from './pages/ReplayPage.jsx';
 import { getMe } from './lib/api.js';
 import { navigate, queryParam, useLocation } from './lib/router.jsx';
 
@@ -79,6 +80,7 @@ export default function App() {
   else if (path === '/skills') page = <SkillsPage me={me} />;
   else if (path === '/settings') page = <SettingsPage me={me} refreshMe={refreshMe} />;
   else if (/^\/v\/[A-Za-z0-9_-]{10,64}$/.test(path)) page = <WatchPage token={path.slice(3)} />;
+  else if (path === '/replay') page = <ReplayPage />;
   else if (path === '/terms') page = <LegalPage kind="terms" />;
   else if (path === '/privacy') page = <LegalPage kind="privacy" />;
   else if (path === '/showcase') page = <ShowcasePage onStart={onStart} />;

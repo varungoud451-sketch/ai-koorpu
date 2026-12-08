@@ -1,4 +1,7 @@
-# AI Koorpu production image: Node 22 + ffmpeg + whisper.cpp + fonts. Persistent data lives on a volume at /data.
+# AI Koorpu production image: Node 22 + ffmpeg/ffprobe + whisper.cpp (speech-to-text) + fonts + the Claude Code CLI
+# (npm dependency @anthropic-ai/claude-code, which runs every agent). Persistent data lives on a volume at /data.
+# The agents use ANTHROPIC_API_KEY from the host's secrets (required in production; never baked into the image).
+# Needs about 2 GB RAM and 10 GB disk. See docs/DEPLOY.md.
 
 # --- whisper.cpp speech-to-text (Linux ffmpeg builds don't include the whisper filter) ---
 FROM debian:bookworm-slim AS whisper
@@ -21,7 +24,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npx vite build && npm prune --omit=dev
+RUN npx vite build && npm prune --omit=dev && test -x node_modules/.bin/claude
 
 # --- runtime ---
 FROM node:22-bookworm-slim
@@ -47,4 +50,6 @@ RUN chmod +x server/bin/* scripts/docker-entrypoint.sh \
   && test -x /usr/local/bin/whisper-cli \
   && ldd /usr/local/bin/whisper-cli | grep -q "not found" && exit 1 || true
 EXPOSE 8080
+# Health check for Docker and hosts that read it; the platforms also call /health themselves.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD curl -fsS http://127.0.0.1:${PORT:-8080}/health || exit 1
 ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]

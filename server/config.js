@@ -9,7 +9,17 @@ import { PLANS } from '../src/config/plans.js';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Everything that must survive restarts (jobs, users, Claude's state) lives under DATA_DIR.
 // In production this is a persistent volume (e.g. /data); locally it defaults to the project folder.
-export const DATA_DIR = path.resolve(process.env.DATA_DIR || ROOT);
+// The full long path: on Windows a short 8.3 path (C:\Users\ABCDEF~1\…) makes Claude refuse the agents' file-write
+// permissions, because its rules are matched against the long path.
+function realDir(p) {
+  try {
+    fs.mkdirSync(p, { recursive: true });
+    return fs.realpathSync.native(p);
+  } catch {
+    return p;
+  }
+}
+export const DATA_DIR = realDir(path.resolve(process.env.DATA_DIR || ROOT));
 export const JOBS_DIR = path.join(DATA_DIR, 'jobs');
 export const PROMPTS_DIR = path.join(ROOT, 'prompts');
 export const WEB_DIST = path.join(ROOT, 'web', 'dist');
@@ -138,6 +148,12 @@ export const authRequired = process.env.AUTH_REQUIRED === undefined ? googleConf
 export const demoMode = flag(process.env.DEMO_MODE);
 // Kept for existing checks: "sign-in is required on this server".
 export const authEnabled = authRequired;
+
+// Deployed: the agents must run on the server's ANTHROPIC_API_KEY, never on someone's personal Claude login.
+if (isProduction && !process.env.ANTHROPIC_API_KEY && !process.env.CLAUDE_BIN) {
+  console.error('ANTHROPIC_API_KEY is required in production: the agents run with the backend API key, not a personal login.');
+  process.exit(1);
+}
 
 if (!config.sessionSecret) {
   if (isProduction && authRequired) {

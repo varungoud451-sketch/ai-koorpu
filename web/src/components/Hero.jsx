@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, History } from 'lucide-react';
 import TimelineVisual from './TimelineVisual.jsx';
 import { Link } from '../lib/router.jsx';
 
@@ -38,6 +38,9 @@ export default function Hero({ onStart }) {
             </button>
             <Link to="/showcase" className="btn-secondary inline-flex h-12 items-center rounded-[14px] px-5 text-[15px] font-medium">
               See our edits
+            </Link>
+            <Link to="/replay" className="inline-flex h-12 items-center gap-2 rounded-[14px] px-3 text-[15px] font-medium text-blue underline-offset-4 hover:underline" data-testid="replay-link">
+              <History size={17} strokeWidth={1.75} aria-hidden="true" /> Replay a sample run
             </Link>
           </div>
 

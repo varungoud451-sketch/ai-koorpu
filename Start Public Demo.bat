@@ -5,7 +5,8 @@ rem Look for the line "https://....trycloudflare.com" below: that is the website
 rem Close both windows to take the site offline. The address is new every time.
 cd /d "%~dp0"
 if not exist node_modules call npm install
-start "AI Koorpu app" cmd /c "npm start"
+rem PUBLIC_DEMO=true: 100 MB per edit, 90 s videos, per-IP rate limits and a daily edit cap for visitors.
+start "AI Koorpu app" cmd /c "set PUBLIC_DEMO=true&& npm start"
 echo Starting the app, please wait...
 timeout /t 15 /nobreak >nul
 echo.

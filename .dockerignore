@@ -13,3 +13,19 @@ web/dist
 *.log
 users.json
 .session-secret
+
+# Local data and caches: never inside the image (the server keeps data on the /data volume)
+cache
+test-output
+music
+skills
+showcase
+signups.json*
+payments.json*
+upi-payments.json*
+notify.json
+demo-usage.json
+approvals.log
+lovable-kit
+lovable-kit.zip
+.claude-home

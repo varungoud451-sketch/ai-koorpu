@@ -8,6 +8,8 @@ import { receiveUpload, UploadError } from './upload.js';
 import { startEdit, startRevision, answerApproval, cancelJob, retryJob } from './worker.js';
 import { configuredSources } from './assets.js';
 import { getTrace, answerWait, waitingFor, logApproval } from './agents.js';
+import { replayRoutes, replayAvailable } from './replay.js';
+import { demoRateLimit, checkDemoUpload, DemoLimitError, demoJobBlocked, recordDemoJob, publicDemoLimits } from './demo.js';
 import { startCleanup } from './cleanup.js';
 import { attachUser, requireUser, requireQuota, sameOriginOnly, authRoutes, protectPages } from './auth.js';
 import { assignCredit, recordStartedJob, listUserJobs, getNotifyPrefs, setNotifyPrefs, getStylePrefs, clearStylePrefs } from './users.js';
@@ -43,9 +45,20 @@ app.use(express.json({ limit: '100kb' }));
 app.use(attachUser);
 app.use(sameOriginOnly);
 
-// Liveness checks for the host.
+// Liveness checks for the host (Fly, Render, Railway, Docker HEALTHCHECK). /api/health adds readiness details,
+// without revealing any secret: only whether each piece is configured.
 app.get('/health', (_req, res) => res.status(200).type('text').send('OK'));
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.get('/api/health', (_req, res) => res.json({
+  ok: true,
+  uptimeSeconds: Math.round(process.uptime()),
+  agents: { mode: config.agentMode, anthropicKey: Boolean(process.env.ANTHROPIC_API_KEY), maxTurns: config.agents.maxTurns },
+  speechToText: Boolean(config.whisperModel),
+  publicDemo: Boolean(config.publicDemo),
+}));
+// Public demo: per-IP rate limit on the API (off unless PUBLIC_DEMO=true).
+app.use('/api', demoRateLimit);
+// The recorded sample run (public, read-only).
+replayRoutes(app);
 
 authRoutes(app);
 
@@ -253,16 +266,19 @@ function withJob(req, res, next) {
 
 // What the upload screen needs to know about this server.
 app.get('/api/config', (_req, res) => {
-  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel), authEnabled, authRequired: authEnabled, demoMode, googleConfigured, freeEdits: config.freeEdits });
+  res.json({ assetSources: configuredSources(), speechToText: Boolean(config.whisperModel), authEnabled, authRequired: authEnabled, demoMode, googleConfigured, freeEdits: config.freeEdits, publicDemo: publicDemoLimits(), replay: replayAvailable() });
 });
 
 // Upload reference + footage, then queue the edit. Optional fields: outputLength, allowInternet.
 app.post('/api/jobs', requireQuota, async (req, res) => {
+  const blocked = demoJobBlocked(req.ip);
+  if (blocked) return res.status(429).json({ error: blocked, code: 'demo_daily_limit' });
   const id = crypto.randomUUID();
   const dir = jobDir(id);
   fs.mkdirSync(dir, { recursive: true });
   try {
     const { fields, ...files } = await receiveUpload(req, dir);
+    await checkDemoUpload(dir, files, [files.reference, ...files.footage].filter(Boolean));
     const notes = notesFor(req, res, fields.notes);
     if (notes === null) {
       fs.rm(dir, { recursive: true, force: true }, () => {});
@@ -272,11 +288,12 @@ app.post('/api/jobs', requireQuota, async (req, res) => {
     if (notes) updateJob(id, { brief: { text: notes, checklist: null, review: null } });
     updateJob(id, { watermark: assignCredit(req.user.id, id).watermark });
     recordStartedJob(req.user.id, id);
+    recordDemoJob(req.ip);
     startEdit(id);
     res.status(201).json({ jobId: id });
   } catch (err) {
     fs.rm(dir, { recursive: true, force: true }, () => {});
-    const status = err instanceof UploadError ? err.status : 500;
+    const status = err instanceof UploadError || err instanceof DemoLimitError ? err.status : 500;
     if (status === 500) console.error(err);
     if (!res.headersSent) res.status(status).json({ error: err.message || 'Upload failed.' });
   }
@@ -301,9 +318,11 @@ app.post('/api/drafts/:id/files', withJob, async (req, res) => {
     const footage = [...latest.files.footage];
     for (const f of files.footage) if (!footage.some((x) => x.path === f.path)) footage.push(f);
     const reference = files.reference !== job.files.reference ? files.reference : latest.files.reference;
+    const fresh = [files.reference !== job.files.reference ? files.reference : null, ...files.footage.filter((f) => !latest.files.footage.some((x) => x.path === f.path))].filter(Boolean);
+    await checkDemoUpload(jobDir(job.id), { reference, footage }, fresh);
     res.json(publicJob(updateJob(job.id, { files: { reference, footage } })));
   } catch (err) {
-    const status = err instanceof UploadError ? err.status : 500;
+    const status = err instanceof UploadError || err instanceof DemoLimitError ? err.status : 500;
     if (status === 500) console.error(err);
     if (!res.headersSent) res.status(status).json({ error: err.message || 'Upload failed.' });
   }
@@ -333,6 +352,8 @@ app.delete('/api/drafts/:id/files/:field{/:index}', withJob, (req, res) => {
 app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   const { job } = req;
   if (job.status !== 'draft') return res.status(409).json({ error: 'This edit has already started.' });
+  const blocked = demoJobBlocked(req.ip);
+  if (blocked) return res.status(429).json({ error: blocked, code: 'demo_daily_limit' });
   // Style: the uploaded reference video, or one of the user's Style Skills (Creator; 402 otherwise).
   const useSkill = req.body?.style?.source === 'skill';
   if (!useSkill && !job.files.reference) return res.status(400).json({ error: 'Please add a reference video.' });
@@ -378,6 +399,7 @@ app.post('/api/drafts/:id/start', withJob, requireQuota, (req, res) => {
   // Sending email or WhatsApp is a medium-risk action: it needs the user's explicit consent (the Notify card ticks).
   if (notify?.email?.enabled) logApproval({ jobId: job.id, action: 'notify_email', decision: 'consent given', detail: `email to ${maskEmail(notify.email.address)} when the edit is ready` });
   if (notify?.whatsapp?.enabled) logApproval({ jobId: job.id, action: 'notify_whatsapp', decision: notify.whatsapp.consent ? 'consent given' : 'no consent: will not send', detail: 'WhatsApp message when the edit is ready' });
+  recordDemoJob(req.ip);
   startEdit(job.id);
   res.json({ jobId: job.id });
 });

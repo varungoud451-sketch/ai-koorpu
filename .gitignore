@@ -40,4 +40,5 @@ data/
 *.sqlite
 *.sqlite3
 approvals.log
-trace.json
+jobs/**/trace.json
+demo-usage.json

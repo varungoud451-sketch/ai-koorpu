@@ -16,6 +16,15 @@ primary_region = "sin" # Singapore (closest to India)
   DEMO_MODE = "false"
   JOB_TTL_HOURS = "2"
   JOB_TIMEOUT_MIN = "20"
+  AGENT_MODE = "team"
+  # Public demo for the judges: 100 MB per edit, 90 s videos, per-IP rate limits, daily edit caps.
+  PUBLIC_DEMO = "true"
+  # Secrets (fly secrets set ...): ANTHROPIC_API_KEY, SESSION_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+
+# Restart the app if it ever crashes.
+[[restart]]
+  policy = "always"
+  retries = 10
 
 [http_service]
   internal_port = 8080

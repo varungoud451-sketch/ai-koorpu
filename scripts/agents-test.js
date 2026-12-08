@@ -138,7 +138,13 @@ async function server(name, env = {}) {
     return j;
   };
   const runs = () => (fs.existsSync(fakeLog) ? fs.readFileSync(fakeLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { data, drafts, call, waitJob, runs, stop: () => child.kill(), log: () => out };
+  const upload = async (id, field, file) => {
+    const fd = new FormData();
+    fd.append(field, new Blob([fs.readFileSync(file)], { type: 'video/mp4' }), path.basename(file));
+    const r = await fetch(`${base}/api/drafts/${id}/files`, { method: 'POST', headers: { Cookie: cookie, Origin: base }, body: fd });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  return { data, drafts, call, waitJob, runs, upload, base, stop: () => child.kill(), log: () => out };
 }
 
 const ended = (j) => j && ['done', 'error'].includes(j.status) && !j.skill?.reviewing;
@@ -260,6 +266,33 @@ try {
 } finally {
   s.stop();
 }
+
+// ---------- 5. public demo limits, health check, production key ----------
+s = await server('demo', { PUBLIC_DEMO: 'true', DEMO_MAX_UPLOAD_MB: '1', DEMO_MAX_VIDEO_SECONDS: '9', DEMO_JOBS_PER_IP_PER_DAY: '1', DEMO_REQUESTS_PER_IP_PER_MINUTE: '10' });
+try {
+  const cfg = (await s.call('GET', '/api/config')).body;
+  check(cfg.publicDemo?.maxUploadMB === 1 && cfg.publicDemo.maxVideoSeconds === 9, 'the public demo limits are published to the app', JSON.stringify(cfg.publicDemo));
+  const health = (await s.call('GET', '/api/health')).body;
+  check(health.ok && health.publicDemo === true && !JSON.stringify(health).includes('test-only'), '/api/health reports readiness without secrets');
+  const fresh = (await s.call('POST', '/api/drafts')).body.id;
+  let r = await s.upload(fresh, 'footage', path.join(samples, 'clip1.mp4'));
+  check(r.status === 413 && /1 MB/.test(r.body.error), 'an edit over the demo upload size is refused', JSON.stringify(r.body));
+  r = await s.upload(fresh, 'footage', path.join(samples, 'clip2.mp4'));
+  check(r.status === 400 && /9 seconds/.test(r.body.error) && !fs.readdirSync(path.join(s.data, 'jobs', fresh, 'footage')).length, 'a video longer than the demo limit is refused and deleted', JSON.stringify(r.body));
+  r = await s.upload(fresh, 'reference', path.join(samples, 'reference.mp4'));
+  check(r.status === 200, 'a short, small video is accepted');
+  r = await s.call('POST', `/api/drafts/${s.drafts[0]}/start`, {});
+  check(r.status === 200, 'the first demo edit of the day starts');
+  r = await s.call('POST', `/api/drafts/${s.drafts[1]}/start`, {});
+  check(r.status === 429 && r.body.code === 'demo_daily_limit', 'the per-IP daily edit cap stops the second edit', JSON.stringify(r.body));
+  let limited = 0;
+  for (let i = 0; i < 12; i++) if ((await s.call('POST', '/api/drafts')).status === 429) limited++;
+  check(limited > 0, 'the per-IP request rate limit kicks in');
+} finally {
+  s.stop();
+}
+const prod = spawnSync(process.execPath, ['server/index.js'], { cwd: root, encoding: 'utf8', timeout: 20000, env: { ...process.env, NODE_ENV: 'production', ANTHROPIC_API_KEY: '', CLAUDE_BIN: '', SESSION_SECRET: 'x'.repeat(40), DATA_DIR: path.join(tmpRoot, 'prod'), PORT: '3999' } });
+check(prod.status === 1 && /ANTHROPIC_API_KEY is required/.test(prod.stderr), 'in production the server refuses to start without ANTHROPIC_API_KEY (no personal login)', prod.stderr.slice(0, 200));
 
 fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3 });
 console.log(fails ? `\n${fails} check(s) failed` : '\nAll agent team checks passed');

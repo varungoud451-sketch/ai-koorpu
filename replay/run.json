@@ -1,0 +1,2381 @@
+{
+ "recordedAt": "2026-12-08T05:14:31.451Z",
+ "durationMs": 263147,
+ "notes": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+ "reference": "reference.mp4",
+ "footage": [
+  "speech-clip.mp4",
+  "clip2.mp4"
+ ],
+ "final": {
+  "status": "done",
+  "version": 1,
+  "team": {
+   "runId": "08fb50ac",
+   "kind": "edit",
+   "plan": [
+    {
+     "id": "prep",
+     "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+     "agent": "director",
+     "agentName": "Director",
+     "status": "done",
+     "note": "",
+     "startedAt": 1796706871473,
+     "endedAt": 1796706886576,
+     "output": null
+    },
+    {
+     "id": "style",
+     "title": "Study the reference shot by shot → style profile",
+     "agent": "style",
+     "agentName": "Style Analyst",
+     "status": "done",
+     "note": "",
+     "startedAt": 1796706886577,
+     "endedAt": 1796706944508,
+     "output": "style"
+    },
+    {
+     "id": "story",
+     "title": "Pick the hook, cuts and order → story outline",
+     "agent": "story",
+     "agentName": "Story Editor",
+     "status": "done",
+     "note": "",
+     "startedAt": 1796706944511,
+     "endedAt": 1796706990780,
+     "output": "story"
+    },
+    {
+     "id": "graphics",
+     "title": "Design captions, looks, overlays and graphics → graphics plan",
+     "agent": "graphics",
+     "agentName": "Graphics Designer",
+     "status": "done",
+     "note": "",
+     "startedAt": 1796706990784,
+     "endedAt": 1796707036970,
+     "output": "graphics"
+    },
+    {
+     "id": "sound",
+     "title": "Plan music level, sound effects and loudness → sound plan",
+     "agent": "sound",
+     "agentName": "Sound Designer",
+     "status": "done",
+     "note": "",
+     "startedAt": 1796706990794,
+     "endedAt": 1796707020802,
+     "output": "sound"
+    },
+    {
+     "id": "assemble",
+     "title": "Assemble every agent’s work into one edit plan",
+     "agent": "editor",
+     "agentName": "Editor",
+     "status": "done",
+     "note": "",
+     "startedAt": 1796707036973,
+     "endedAt": 1796707090741,
+     "output": "plan"
+    },
+    {
+     "id": "render",
+     "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+     "agent": "director",
+     "agentName": "Director",
+     "status": "done",
+     "note": "7.0 s",
+     "startedAt": 1796707090744,
+     "endedAt": 1796707096733,
+     "output": null
+    },
+    {
+     "id": "critic",
+     "title": "Check the video against the reference and your notes → quality report",
+     "agent": "critic",
+     "agentName": "Critic",
+     "status": "done",
+     "note": "",
+     "startedAt": 1796707096735,
+     "endedAt": 1796707133971,
+     "output": "quality"
+    },
+    {
+     "id": "fix",
+     "title": "Final fix from the Critic’s report (at most 1 pass)",
+     "agent": "editor",
+     "agentName": "Editor",
+     "status": "skipped",
+     "note": "the Critic found nothing that needs a fix",
+     "startedAt": null,
+     "endedAt": 1796707133976,
+     "output": "fix"
+    }
+   ],
+   "replans": [],
+   "turns": {
+    "used": 6,
+    "max": 12,
+    "perAgent": {
+     "style": 1,
+     "story": 1,
+     "graphics": 1,
+     "sound": 1,
+     "editor": 1,
+     "critic": 1
+    },
+    "perAgentMax": 2
+   },
+   "fixPasses": {
+    "used": 0,
+    "max": 1
+   },
+   "outputs": [
+    {
+     "key": "style",
+     "title": "Style profile",
+     "agent": "style",
+     "agentName": "Style Analyst",
+     "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+     "file": "style_profile.json"
+    },
+    {
+     "key": "story",
+     "title": "Story outline",
+     "agent": "story",
+     "agentName": "Story Editor",
+     "summary": "4 beats · ~7 s · hook: “Quick tips for better posture at your desk.”",
+     "file": "story_outline.json"
+    },
+    {
+     "key": "sound",
+     "title": "Sound plan",
+     "agent": "sound",
+     "agentName": "Sound Designer",
+     "summary": "-14 LUFS · music none · 4 sound effects",
+     "file": "sound_plan.json"
+    },
+    {
+     "key": "graphics",
+     "title": "Graphics plan",
+     "agent": "graphics",
+     "agentName": "Graphics Designer",
+     "summary": "captions standard · 4 looks · 0 B-roll items · 0 overlays",
+     "file": "graphics_plan.json"
+    },
+    {
+     "key": "plan",
+     "title": "Edit plan",
+     "agent": "editor",
+     "agentName": "Editor",
+     "summary": "7 segments · 0 B-roll items · 4 sound effects · captions standard",
+     "file": "plan.json"
+    },
+    {
+     "key": "quality",
+     "title": "Quality report",
+     "agent": "critic",
+     "agentName": "Critic",
+     "summary": "84/100 · A tight, punchy 7-second edit. It opens straight on the posture tip, the captions are big and clear, and it ends on a bold 'Follow for more desk tips' card.",
+     "file": "quality_report.json"
+    }
+   ],
+   "stopped": null,
+   "agents": {
+    "director": {
+     "name": "Director",
+     "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+    },
+    "style": {
+     "name": "Style Analyst",
+     "does": "Studies the reference shot by shot and writes the style profile."
+    },
+    "story": {
+     "name": "Story Editor",
+     "does": "Reads the transcripts and picks the hook, the cuts and the order."
+    },
+    "graphics": {
+     "name": "Graphics Designer",
+     "does": "Designs captions, looks, overlays, graphics and B-roll."
+    },
+    "sound": {
+     "name": "Sound Designer",
+     "does": "Plans music level, ducking, sound effects and loudness."
+    },
+    "editor": {
+     "name": "Editor",
+     "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+    },
+    "critic": {
+     "name": "Critic",
+     "does": "Checks the finished video against the reference and your notes."
+    },
+    "user": {
+     "name": "You",
+     "does": "Approves risky actions and answers questions."
+    }
+   }
+  },
+  "quality": {
+   "score": 84,
+   "summary": "A tight, punchy 7-second edit. It opens straight on the posture tip, the captions are big and clear, and it ends on a bold 'Follow for more desk tips' card.",
+   "checks": [
+    {
+     "aspect": "Opening look",
+     "status": "good",
+     "note": "Starts cold on 'quick tips for better posture' with a caption on the very first frame and a pop, so there is no greeting or dead air."
+    },
+    {
+     "aspect": "Cut rhythm",
+     "status": "good",
+     "note": "Quick hard cuts about once a second with zoom changes, close to the reference's fast pace."
+    },
+    {
+     "aspect": "Colour per beat",
+     "status": "good",
+     "note": "Each tip has its own strong, saturated colour block, like the reference. The tint is a little subtle on the bright yellow section, but it still reads fine."
+    },
+    {
+     "aspect": "Captions",
+     "status": "good",
+     "note": "Big white upper-case words with a black outline in the lower third, keywords in gold, short two-word lines, in sync with the speech and readable at phone size."
+    },
+    {
+     "aspect": "Overlays / B-roll",
+     "status": "good",
+     "note": "The reference uses none, and the edit uses none either."
+    },
+    {
+     "aspect": "End card",
+     "status": "good",
+     "note": "A short crimson call-to-action card with a gold accent line and a hit sound."
+    },
+    {
+     "aspect": "Technical",
+     "status": "good",
+     "note": "No black frames, frozen shots or stray placeholder text. Sound plays all the way through, and the 7-second length suits the content."
+    }
+   ],
+   "by": "critic",
+   "fixRequested": false
+  },
+  "brief": {
+   "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+   "checklist": [
+    {
+     "id": "r1",
+     "request": "Open with a strong hook",
+     "conflict": null
+    },
+    {
+     "id": "r2",
+     "request": "Make the captions bigger",
+     "conflict": null
+    },
+    {
+     "id": "r3",
+     "request": "End with a short call to action",
+     "conflict": null
+    }
+   ],
+   "review": [
+    {
+     "id": "r1",
+     "request": "Open with a strong hook",
+     "status": "done",
+     "reason": "The video starts right on the posture promise, with a caption and a pop from the first moment. The greeting is gone."
+    },
+    {
+     "id": "r2",
+     "request": "Make the captions bigger",
+     "status": "done",
+     "reason": "The captions are much larger than usual, and each line stays short so it fits on one line."
+    },
+    {
+     "id": "r3",
+     "request": "End with a short call to action",
+     "status": "done",
+     "reason": "It ends on a short, bold 'Follow for more desk tips' card."
+    }
+   ],
+   "reviewing": false
+  }
+ },
+ "snapshots": [
+  {
+   "t": 33,
+   "status": "running",
+   "stage": "preparing",
+   "stageLabel": "Transcribing audio",
+   "progress": 4,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 0,
+     "max": 12,
+     "perAgent": {},
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": null,
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 14141,
+   "status": "running",
+   "stage": "preparing",
+   "stageLabel": "Transcribing audio",
+   "progress": 8,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 0,
+     "max": 12,
+     "perAgent": {},
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": null,
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 15152,
+   "status": "running",
+   "stage": "analysing_reference",
+   "stageLabel": "Analysing reference",
+   "progress": 12,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": null,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 1,
+     "max": 12,
+     "perAgent": {
+      "style": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": null,
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 73575,
+   "status": "running",
+   "stage": "reading_footage",
+   "stageLabel": "Reading footage",
+   "progress": 30,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": 1796706944508,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796706944511,
+      "endedAt": null,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 2,
+     "max": 12,
+     "perAgent": {
+      "style": 1,
+      "story": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [
+     {
+      "key": "style",
+      "title": "Style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+      "file": "style_profile.json"
+     }
+    ],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": null,
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 119891,
+   "status": "running",
+   "stage": "planning",
+   "stageLabel": "Planning edit",
+   "progress": 48,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": 1796706944508,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706944511,
+      "endedAt": 1796706990780,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796706990784,
+      "endedAt": null,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796706990794,
+      "endedAt": null,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 4,
+     "max": 12,
+     "perAgent": {
+      "style": 1,
+      "story": 1,
+      "graphics": 1,
+      "sound": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [
+     {
+      "key": "style",
+      "title": "Style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+      "file": "style_profile.json"
+     },
+     {
+      "key": "story",
+      "title": "Story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "summary": "4 beats · ~7 s · hook: “Quick tips for better posture at your desk.”",
+      "file": "story_outline.json"
+     }
+    ],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": [
+     {
+      "id": "r1",
+      "request": "Open with a strong hook",
+      "conflict": null
+     },
+     {
+      "id": "r2",
+      "request": "Make the captions bigger",
+      "conflict": null
+     },
+     {
+      "id": "r3",
+      "request": "End with a short call to action",
+      "conflict": null
+     }
+    ],
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 150170,
+   "status": "running",
+   "stage": "planning",
+   "stageLabel": "Planning edit",
+   "progress": 48,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": 1796706944508,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706944511,
+      "endedAt": 1796706990780,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796706990784,
+      "endedAt": null,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990794,
+      "endedAt": 1796707020802,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 4,
+     "max": 12,
+     "perAgent": {
+      "style": 1,
+      "story": 1,
+      "graphics": 1,
+      "sound": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [
+     {
+      "key": "style",
+      "title": "Style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+      "file": "style_profile.json"
+     },
+     {
+      "key": "story",
+      "title": "Story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "summary": "4 beats · ~7 s · hook: “Quick tips for better posture at your desk.”",
+      "file": "story_outline.json"
+     },
+     {
+      "key": "sound",
+      "title": "Sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "summary": "-14 LUFS · music none · 4 sound effects",
+      "file": "sound_plan.json"
+     }
+    ],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": [
+     {
+      "id": "r1",
+      "request": "Open with a strong hook",
+      "conflict": null
+     },
+     {
+      "id": "r2",
+      "request": "Make the captions bigger",
+      "conflict": null
+     },
+     {
+      "id": "r3",
+      "request": "End with a short call to action",
+      "conflict": null
+     }
+    ],
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 166348,
+   "status": "running",
+   "stage": "planning",
+   "stageLabel": "Planning edit",
+   "progress": 48,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": 1796706944508,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706944511,
+      "endedAt": 1796706990780,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990784,
+      "endedAt": 1796707036970,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990794,
+      "endedAt": 1796707020802,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796707036973,
+      "endedAt": null,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 5,
+     "max": 12,
+     "perAgent": {
+      "style": 1,
+      "story": 1,
+      "graphics": 1,
+      "sound": 1,
+      "editor": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [
+     {
+      "key": "style",
+      "title": "Style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+      "file": "style_profile.json"
+     },
+     {
+      "key": "story",
+      "title": "Story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "summary": "4 beats · ~7 s · hook: “Quick tips for better posture at your desk.”",
+      "file": "story_outline.json"
+     },
+     {
+      "key": "sound",
+      "title": "Sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "summary": "-14 LUFS · music none · 4 sound effects",
+      "file": "sound_plan.json"
+     },
+     {
+      "key": "graphics",
+      "title": "Graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "summary": "captions standard · 4 looks · 0 B-roll items · 0 overlays",
+      "file": "graphics_plan.json"
+     }
+    ],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": [
+     {
+      "id": "r1",
+      "request": "Open with a strong hook",
+      "conflict": null
+     },
+     {
+      "id": "r2",
+      "request": "Make the captions bigger",
+      "conflict": null
+     },
+     {
+      "id": "r3",
+      "request": "End with a short call to action",
+      "conflict": null
+     }
+    ],
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 219788,
+   "status": "running",
+   "stage": "rendering",
+   "stageLabel": "Rendering",
+   "progress": 70,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": 1796706944508,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706944511,
+      "endedAt": 1796706990780,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990784,
+      "endedAt": 1796707036970,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990794,
+      "endedAt": 1796707020802,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796707036973,
+      "endedAt": 1796707090741,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796707090744,
+      "endedAt": null,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 5,
+     "max": 12,
+     "perAgent": {
+      "style": 1,
+      "story": 1,
+      "graphics": 1,
+      "sound": 1,
+      "editor": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [
+     {
+      "key": "style",
+      "title": "Style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+      "file": "style_profile.json"
+     },
+     {
+      "key": "story",
+      "title": "Story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "summary": "4 beats · ~7 s · hook: “Quick tips for better posture at your desk.”",
+      "file": "story_outline.json"
+     },
+     {
+      "key": "sound",
+      "title": "Sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "summary": "-14 LUFS · music none · 4 sound effects",
+      "file": "sound_plan.json"
+     },
+     {
+      "key": "graphics",
+      "title": "Graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "summary": "captions standard · 4 looks · 0 B-roll items · 0 overlays",
+      "file": "graphics_plan.json"
+     },
+     {
+      "key": "plan",
+      "title": "Edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "summary": "7 segments · 0 B-roll items · 4 sound effects · captions standard",
+      "file": "plan.json"
+     }
+    ],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": [
+     {
+      "id": "r1",
+      "request": "Open with a strong hook",
+      "conflict": null
+     },
+     {
+      "id": "r2",
+      "request": "Make the captions bigger",
+      "conflict": null
+     },
+     {
+      "id": "r3",
+      "request": "End with a short call to action",
+      "conflict": null
+     }
+    ],
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 225869,
+   "status": "running",
+   "stage": "rendering",
+   "stageLabel": "Rendering",
+   "progress": 86,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": 1796706944508,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706944511,
+      "endedAt": 1796706990780,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990784,
+      "endedAt": 1796707036970,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990794,
+      "endedAt": 1796707020802,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796707036973,
+      "endedAt": 1796707090741,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "7.0 s",
+      "startedAt": 1796707090744,
+      "endedAt": 1796707096733,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "running",
+      "note": "",
+      "startedAt": 1796707096735,
+      "endedAt": null,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "pending",
+      "note": "",
+      "startedAt": null,
+      "endedAt": null,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 6,
+     "max": 12,
+     "perAgent": {
+      "style": 1,
+      "story": 1,
+      "graphics": 1,
+      "sound": 1,
+      "editor": 1,
+      "critic": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [
+     {
+      "key": "style",
+      "title": "Style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+      "file": "style_profile.json"
+     },
+     {
+      "key": "story",
+      "title": "Story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "summary": "4 beats · ~7 s · hook: “Quick tips for better posture at your desk.”",
+      "file": "story_outline.json"
+     },
+     {
+      "key": "sound",
+      "title": "Sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "summary": "-14 LUFS · music none · 4 sound effects",
+      "file": "sound_plan.json"
+     },
+     {
+      "key": "graphics",
+      "title": "Graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "summary": "captions standard · 4 looks · 0 B-roll items · 0 overlays",
+      "file": "graphics_plan.json"
+     },
+     {
+      "key": "plan",
+      "title": "Edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "summary": "7 segments · 0 B-roll items · 4 sound effects · captions standard",
+      "file": "plan.json"
+     }
+    ],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": null,
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": [
+     {
+      "id": "r1",
+      "request": "Open with a strong hook",
+      "conflict": null
+     },
+     {
+      "id": "r2",
+      "request": "Make the captions bigger",
+      "conflict": null
+     },
+     {
+      "id": "r3",
+      "request": "End with a short call to action",
+      "conflict": null
+     }
+    ],
+    "review": null,
+    "reviewing": false
+   }
+  },
+  {
+   "t": 263134,
+   "status": "done",
+   "stage": "done",
+   "stageLabel": "Done",
+   "progress": 100,
+   "team": {
+    "runId": "08fb50ac",
+    "kind": "edit",
+    "plan": [
+     {
+      "id": "prep",
+      "title": "Prepare media: speech-to-text, pauses, frame-by-frame reference scan",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706871473,
+      "endedAt": 1796706886576,
+      "output": null
+     },
+     {
+      "id": "style",
+      "title": "Study the reference shot by shot → style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706886577,
+      "endedAt": 1796706944508,
+      "output": "style"
+     },
+     {
+      "id": "story",
+      "title": "Pick the hook, cuts and order → story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706944511,
+      "endedAt": 1796706990780,
+      "output": "story"
+     },
+     {
+      "id": "graphics",
+      "title": "Design captions, looks, overlays and graphics → graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990784,
+      "endedAt": 1796707036970,
+      "output": "graphics"
+     },
+     {
+      "id": "sound",
+      "title": "Plan music level, sound effects and loudness → sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796706990794,
+      "endedAt": 1796707020802,
+      "output": "sound"
+     },
+     {
+      "id": "assemble",
+      "title": "Assemble every agent’s work into one edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796707036973,
+      "endedAt": 1796707090741,
+      "output": "plan"
+     },
+     {
+      "id": "render",
+      "title": "Render the video (retries, simpler graphics or lower resolution if needed)",
+      "agent": "director",
+      "agentName": "Director",
+      "status": "done",
+      "note": "7.0 s",
+      "startedAt": 1796707090744,
+      "endedAt": 1796707096733,
+      "output": null
+     },
+     {
+      "id": "critic",
+      "title": "Check the video against the reference and your notes → quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "status": "done",
+      "note": "",
+      "startedAt": 1796707096735,
+      "endedAt": 1796707133971,
+      "output": "quality"
+     },
+     {
+      "id": "fix",
+      "title": "Final fix from the Critic’s report (at most 1 pass)",
+      "agent": "editor",
+      "agentName": "Editor",
+      "status": "skipped",
+      "note": "the Critic found nothing that needs a fix",
+      "startedAt": null,
+      "endedAt": 1796707133976,
+      "output": "fix"
+     }
+    ],
+    "replans": [],
+    "turns": {
+     "used": 6,
+     "max": 12,
+     "perAgent": {
+      "style": 1,
+      "story": 1,
+      "graphics": 1,
+      "sound": 1,
+      "editor": 1,
+      "critic": 1
+     },
+     "perAgentMax": 2
+    },
+    "fixPasses": {
+     "used": 0,
+     "max": 1
+    },
+    "outputs": [
+     {
+      "key": "style",
+      "title": "Style profile",
+      "agent": "style",
+      "agentName": "Style Analyst",
+      "summary": "9:16 · shots ~1 s · captions standard · 7 signature moves",
+      "file": "style_profile.json"
+     },
+     {
+      "key": "story",
+      "title": "Story outline",
+      "agent": "story",
+      "agentName": "Story Editor",
+      "summary": "4 beats · ~7 s · hook: “Quick tips for better posture at your desk.”",
+      "file": "story_outline.json"
+     },
+     {
+      "key": "sound",
+      "title": "Sound plan",
+      "agent": "sound",
+      "agentName": "Sound Designer",
+      "summary": "-14 LUFS · music none · 4 sound effects",
+      "file": "sound_plan.json"
+     },
+     {
+      "key": "graphics",
+      "title": "Graphics plan",
+      "agent": "graphics",
+      "agentName": "Graphics Designer",
+      "summary": "captions standard · 4 looks · 0 B-roll items · 0 overlays",
+      "file": "graphics_plan.json"
+     },
+     {
+      "key": "plan",
+      "title": "Edit plan",
+      "agent": "editor",
+      "agentName": "Editor",
+      "summary": "7 segments · 0 B-roll items · 4 sound effects · captions standard",
+      "file": "plan.json"
+     },
+     {
+      "key": "quality",
+      "title": "Quality report",
+      "agent": "critic",
+      "agentName": "Critic",
+      "summary": "84/100 · A tight, punchy 7-second edit. It opens straight on the posture tip, the captions are big and clear, and it ends on a bold 'Follow for more desk tips' card.",
+      "file": "quality_report.json"
+     }
+    ],
+    "stopped": null,
+    "agents": {
+     "director": {
+      "name": "Director",
+      "does": "Plans the steps, runs the tools, keeps the turn budget and replans when a step fails."
+     },
+     "style": {
+      "name": "Style Analyst",
+      "does": "Studies the reference shot by shot and writes the style profile."
+     },
+     "story": {
+      "name": "Story Editor",
+      "does": "Reads the transcripts and picks the hook, the cuts and the order."
+     },
+     "graphics": {
+      "name": "Graphics Designer",
+      "does": "Designs captions, looks, overlays, graphics and B-roll."
+     },
+     "sound": {
+      "name": "Sound Designer",
+      "does": "Plans music level, ducking, sound effects and loudness."
+     },
+     "editor": {
+      "name": "Editor",
+      "does": "Assembles every agent's work into one edit plan, and applies the Critic's fix."
+     },
+     "critic": {
+      "name": "Critic",
+      "does": "Checks the finished video against the reference and your notes."
+     },
+     "user": {
+      "name": "You",
+      "does": "Approves risky actions and answers questions."
+     }
+    }
+   },
+   "quality": {
+    "score": 84,
+    "summary": "A tight, punchy 7-second edit. It opens straight on the posture tip, the captions are big and clear, and it ends on a bold 'Follow for more desk tips' card.",
+    "checks": [
+     {
+      "aspect": "Opening look",
+      "status": "good",
+      "note": "Starts cold on 'quick tips for better posture' with a caption on the very first frame and a pop, so there is no greeting or dead air."
+     },
+     {
+      "aspect": "Cut rhythm",
+      "status": "good",
+      "note": "Quick hard cuts about once a second with zoom changes, close to the reference's fast pace."
+     },
+     {
+      "aspect": "Colour per beat",
+      "status": "good",
+      "note": "Each tip has its own strong, saturated colour block, like the reference. The tint is a little subtle on the bright yellow section, but it still reads fine."
+     },
+     {
+      "aspect": "Captions",
+      "status": "good",
+      "note": "Big white upper-case words with a black outline in the lower third, keywords in gold, short two-word lines, in sync with the speech and readable at phone size."
+     },
+     {
+      "aspect": "Overlays / B-roll",
+      "status": "good",
+      "note": "The reference uses none, and the edit uses none either."
+     },
+     {
+      "aspect": "End card",
+      "status": "good",
+      "note": "A short crimson call-to-action card with a gold accent line and a hit sound."
+     },
+     {
+      "aspect": "Technical",
+      "status": "good",
+      "note": "No black frames, frozen shots or stray placeholder text. Sound plays all the way through, and the 7-second length suits the content."
+     }
+    ],
+    "by": "critic",
+    "fixRequested": false
+   },
+   "brief": {
+    "text": "Open with a strong hook, make the captions bigger and end with a short call to action.",
+    "checklist": [
+     {
+      "id": "r1",
+      "request": "Open with a strong hook",
+      "conflict": null
+     },
+     {
+      "id": "r2",
+      "request": "Make the captions bigger",
+      "conflict": null
+     },
+     {
+      "id": "r3",
+      "request": "End with a short call to action",
+      "conflict": null
+     }
+    ],
+    "review": [
+     {
+      "id": "r1",
+      "request": "Open with a strong hook",
+      "status": "done",
+      "reason": "The video starts right on the posture promise, with a caption and a pop from the first moment. The greeting is gone."
+     },
+     {
+      "id": "r2",
+      "request": "Make the captions bigger",
+      "status": "done",
+      "reason": "The captions are much larger than usual, and each line stays short so it fits on one line."
+     },
+     {
+      "id": "r3",
+      "request": "End with a short call to action",
+      "status": "done",
+      "reason": "It ends on a short, bold 'Follow for more desk tips' card."
+     }
+    ],
+    "reviewing": false
+   }
+  }
+ ]
+}

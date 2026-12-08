@@ -1,0 +1,43 @@
+# Render blueprint for AI Koorpu (New > Blueprint, pick this repo). Docker web service with a persistent disk.
+# Needs the "Standard" instance (2 GB RAM) and a 10 GB disk: smaller instances run out of memory while rendering.
+services:
+  - type: web
+    name: ai-koorpu
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: standard
+    healthCheckPath: /health
+    # Render restarts a crashed service automatically and keeps one instance running.
+    numInstances: 1
+    disk:
+      name: koorpu-data
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /data
+      - key: PORT
+        value: "8080"
+      - key: AUTH_REQUIRED
+        value: "true"
+      - key: DEMO_MODE
+        value: "true"
+      - key: AGENT_MODE
+        value: team
+      - key: PUBLIC_DEMO
+        value: "true"
+      - key: JOB_TIMEOUT_MIN
+        value: "20"
+      # Set these in the Render dashboard (never in this file):
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PUBLIC_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
