@@ -297,7 +297,7 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
       }
     });
     const cachedCount = items.filter((it) => it.cached).length;
-    for (const it of items.filter((x) => x.cached)) onTool({ tool: 'Whisper speech-to-text', input: it.path, output: `Observed: from cache, ${it.cached.words?.length || 0} words${it.cached.quality != null ? `, confidence ${Math.round(it.cached.quality * 100)}%` : ''}`, ms: 0, status: 'ok' });
+    for (const it of items.filter((x) => x.cached)) onTool({ tool: 'Whisper speech-to-text', input: it.path, output: `Observed: from cache, ${it.cached.words?.length ? `${it.cached.words.length} words` : 'no speech found'}${it.cached.words?.length && it.cached.quality != null ? `, confidence ${Math.round(it.cached.quality * 100)}%` : ''}`, ms: 0, status: 'ok' });
     if (cachedCount) log(`  ${cachedCount} clip${cachedCount === 1 ? '' : 's'} already transcribed (cache)`);
 
     // 2. Audio → 16 kHz mono WAV for the rest, plus the pause map from the WAV.
@@ -332,7 +332,7 @@ export async function prepareMedia(dir, job, log, { onProgress = () => {}, signa
       it.result = { language: t?.language || null, words: t?.words || null, silences: it.silences || [], ...(t?.fallback ? { fallback: t.fallback, spokenLanguage: t.spokenLanguage || null } : {}), ...(t?.quality != null ? { quality: t.quality } : {}) };
       if (t) fs.writeFileSync(it.cacheFile, JSON.stringify(it.result));
       const words = t?.words?.length ?? 0;
-      onTool({ tool: 'Whisper speech-to-text', input: it.path, output: `Observed: ${t ? `${words} words${t.language ? `, ${t.language}` : ''}${t.quality != null ? `, confidence ${Math.round(t.quality * 100)}%` : ''}${t.fallback ? ', English-mode retry used' : ''}` : 'no transcript'}`, ms: t?.seconds ? Math.round(t.seconds * 1000) : null, status: t ? 'ok' : 'error' });
+      onTool({ tool: 'Whisper speech-to-text', input: it.path, output: `Observed: ${t ? words === 0 ? 'no speech found' : `${words} words${t.language ? `, language ${t.language}` : ''}${t.quality != null ? `, confidence ${Math.round(t.quality * 100)}%` : ''}${t.fallback ? ', English-mode retry used' : ''}` : 'no transcript'}`, ms: t?.seconds ? Math.round(t.seconds * 1000) : null, status: t ? 'ok' : 'error' });
       log(`  ✓ ${it.path}: ${it.entry.duration}s, ${words} words${t?.seconds ? ` in ${fmtTime(t.seconds)}` : ''} (${state.done + 1}/${total})`);
       finish(it);
     };
